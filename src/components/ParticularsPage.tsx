@@ -51,7 +51,7 @@ import {
 } from '../services/api';
 import { BillPrintModal } from './BillPrintModal';
 import type { BillPrintData } from './BillPrintTemplate';
-import { printBillDirectly, printLedgerStatementDirectly, printParticularsListDirectly, parseDateToTimestamp } from '../utils/printUtils';
+import { printBillDirectly, printLedgerStatementDirectly, printParticularsListDirectly, parseDateToTimestamp, isDateInRange } from '../utils/printUtils';
 import {
   shareBillOnWhatsApp,
   shareLedgerOnWhatsApp,
@@ -258,7 +258,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     () => localStorage.getItem('bussy_bee_company_phone') || ''
   );
   const [customerAddress, setCustomerAddress] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_addr') || '');
-  const [customerState, setCustomerState] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_state') || 'Tamil Nadu');
+  const [customerState, setCustomerState] = useState<string>(() => {
+    const s = localStorage.getItem('bussy_bee_particular_cust_state');
+    return s && s !== 'Tamil Nadu' ? s : '';
+  });
   const [transportName, setTransportName] = useState<string>(() => localStorage.getItem('bussy_bee_particular_transport') || '');
   const [lrNo, setLrNo] = useState<string>(() => localStorage.getItem('bussy_bee_particular_lr_no') || '');
   const [customerPhone, setCustomerPhone] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_phone') || '');
@@ -311,6 +314,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   // Subtab 3: Account Details State
   const [accountDetails, setAccountDetails] = useState<any[]>([]);
   const [accountLoading, setAccountLoading] = useState(false);
+  const [accountStartDate, setAccountStartDate] = useState<string>('');
+  const [accountEndDate, setAccountEndDate] = useState<string>('');
 
   // Subtab 4: Particular Details State
   const [particularDetails, setParticularDetails] = useState<any[]>([]);
@@ -622,9 +627,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     }
   };
 
-  // Memoized date-wise descending sorted records (today's date first, previous dates below)
+  // Memoized date-wise descending sorted records (with optional date range filter)
   const sortedAccountDetails = useMemo(() => {
-    return [...accountDetails].sort((a: any, b: any) => {
+    let list = accountDetails;
+    if (accountStartDate || accountEndDate) {
+      list = list.filter((row: any) => isDateInRange(row.date, accountStartDate, accountEndDate));
+    }
+    return [...list].sort((a: any, b: any) => {
       const timeA = parseDateToTimestamp(a.date) || (a.createdAt ? new Date(a.createdAt).getTime() : 0);
       const timeB = parseDateToTimestamp(b.date) || (b.createdAt ? new Date(b.createdAt).getTime() : 0);
       if (timeB !== timeA) return timeB - timeA;
@@ -632,7 +641,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       const cB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       return cB - cA;
     });
-  }, [accountDetails]);
+  }, [accountDetails, accountStartDate, accountEndDate]);
 
   const sortedParticularDetails = useMemo(() => {
     return [...particularDetails].sort((a: any, b: any) => {
@@ -653,11 +662,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     }
   }, [activeSubTab, accountFilterCustomer, particularFilterCustomer]);
 
-  // Overall totals
+  // Overall totals based on filtered records
   const overallTotals = useMemo(() => {
     let totalDebit = 0;
     let totalCredit = 0;
-    accountDetails.forEach((row) => {
+    sortedAccountDetails.forEach((row) => {
       totalDebit += parseFloat(String(row.debit || '0').replace(/,/g, '')) || 0;
       totalCredit += parseFloat(String(row.credit || '0').replace(/,/g, '')) || 0;
     });
@@ -665,8 +674,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       totalDebit,
       totalCredit,
       netBalance: totalCredit - totalDebit,
+      count: sortedAccountDetails.length,
     };
-  }, [accountDetails]);
+  }, [sortedAccountDetails]);
 
   const handleSelectCustomerClick = () => {
     if (!selectedCustomerId && !currentCustomerName) {
@@ -861,7 +871,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         customerAddress: resolvedAddress,
         customerPhone: customerPhone.trim(),
         customerGst: customerGst.trim() || targetCustomer?.gst || '',
-        customerState: customerState.trim() || targetCustomer?.state || 'Tamil Nadu',
+        customerState: customerState.trim() || targetCustomer?.state || '',
         customerAadhar: customerGst.trim() || targetCustomer?.aadhar || '',
         customerPan: customerPan.trim() || targetCustomer?.pan || '',
         bundles: bundlesQty || '0',
@@ -900,7 +910,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         billNo: assignedBillNo,
         customerName: currentCustomerName || 'General',
         customerAddress: resolvedAddress,
-        customerState: customerState.trim() || targetCustomer?.state || 'Tamil Nadu',
+        customerState: customerState.trim() || targetCustomer?.state || '',
         customerGst: customerGst.trim() || targetCustomer?.gst || '',
         customerMobile: customerPhone.trim() || targetCustomer?.mobile || '+91 98765 43210',
         customerPhone: customerPhone.trim() || targetCustomer?.mobile || '',
@@ -1101,16 +1111,31 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     const compGst = billData.traderGst || billData.companyGst || savedGst || companyGst || '33BUMPR9147N1ZQ';
     const compPhone = billData.traderPhone || billData.companyPhone || savedPhone || companyPhone || '';
 
+    const custAddress = billData.customerAddress && String(billData.customerAddress).trim() !== ''
+      ? String(billData.customerAddress).trim()
+      : (targetCustomer?.address || '');
+
+    const custGst = billData.customerGst && String(billData.customerGst).trim() !== ''
+      ? String(billData.customerGst).trim()
+      : (billData.customerAadhar || billData.customerPan || targetCustomer?.gst || targetCustomer?.aadhar || targetCustomer?.pan || '');
+
+    const custState = billData.customerState && String(billData.customerState).trim() !== ''
+      ? String(billData.customerState).trim()
+      : (targetCustomer?.state || '');
+
+    const custPhone = billData.customerPhone || billData.customerMobile || targetCustomer?.mobile || '';
+
     const formattedBill: BillPrintData = {
       id: billData._id || billData.id || '',
       _id: billData._id || billData.id || '',
       billNo: billData.billNo || '',
       date: billData.date || '',
       customerName: billData.customerName || currentCustomerName || '',
-      customerAddress: targetCustomer?.address || billData.customerAddress || '',
-      customerGst: targetCustomer?.gst || billData.customerGst || '',
-      customerMobile: targetCustomer?.mobile || billData.customerPhone || billData.customerMobile || '',
-      customerPhone: targetCustomer?.mobile || billData.customerPhone || billData.customerMobile || '',
+      customerAddress: custAddress,
+      customerState: custState,
+      customerGst: custGst,
+      customerMobile: custPhone,
+      customerPhone: custPhone,
       companyName: compName,
       companyAddress: compAddr,
       companyGst: compGst,
@@ -1177,8 +1202,15 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
           }
         } catch {}
       }
-      const custAddress = targetCustomer?.address || billData.customerAddress || '';
-      const custGst = targetCustomer?.gst || billData.customerGst || '';
+      const custAddress = billData.customerAddress && String(billData.customerAddress).trim() !== ''
+        ? String(billData.customerAddress).trim()
+        : (targetCustomer?.address || '');
+      const custGst = billData.customerGst && String(billData.customerGst).trim() !== ''
+        ? String(billData.customerGst).trim()
+        : (billData.customerAadhar || billData.customerPan || targetCustomer?.gst || targetCustomer?.aadhar || targetCustomer?.pan || '');
+      const custState = billData.customerState && String(billData.customerState).trim() !== ''
+        ? String(billData.customerState).trim()
+        : (targetCustomer?.state || '');
 
       const savedName = localStorage.getItem('bussy_bee_company_name');
       const savedAddr = localStorage.getItem('bussy_bee_company_address');
@@ -1200,10 +1232,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         billNo: billData.billNo || '',
         customerName: billData.customerName || currentCustomerName || 'General',
         customerAddress: custAddress,
+        customerState: custState,
         customerGst: custGst,
         customerMobile: custPhone,
         customerPhone: custPhone,
-        customerState: billData.customerState || 'Tamil Nadu',
         companyName: compName,
         companyAddress: compAddr,
         companyGst: compGst,
@@ -1259,13 +1291,64 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     }
   };
 
-  // Edit Particular Handlers
+  // Cancel edit bill and reset Create Particular form
+  const handleCancelEditBill = () => {
+    setEditingParticularId(null);
+    setBillNo('');
+    setSelectedProduct('');
+    setHsnCode('');
+    setProductRows([]);
+    setCaseCount('0');
+    setBundlesQty('0');
+    setPacking('');
+    setTax('');
+    setTaxPercent('');
+    setTransportName('');
+    setLrNo('');
+    setCustomerPan('');
+    setCustomerPhone('');
+    setCustomerAddress('');
+    setCustomerGst('');
+    setCustomerState('');
+    const today = new Date();
+    setDate(today.toLocaleDateString('en-GB').replace(/\//g, '-'));
+  };
+
+  // Edit Particular Handlers: Populates Create Particular page with existing bill data and switches to it
   const handleOpenEditParticular = (row: any) => {
     const rowId = row._id || row.id || '';
     setEditingParticularId(rowId);
+
     const rawPack = row.packing !== undefined && row.packing !== null && String(row.packing).trim() !== ''
       ? String(row.packing).replace(/[^0-9.]/g, '')
       : (row.discount !== undefined && row.discount !== null ? String(row.discount).replace(/[^0-9.]/g, '') : '');
+
+    setDate(row.date || '');
+    setBillNo(row.billNo || '');
+    setCurrentCustomerName(row.customerName || '');
+    setCustomerPhone(row.customerPhone || row.customerMobile || row.phone || '');
+    setCustomerAddress(row.customerAddress || row.address || '');
+    setCustomerState(row.customerState || '');
+    setCustomerGst(row.customerGst || row.customerAadhar || row.customerPan || '');
+    setCustomerPan(row.customerPan || '');
+    setLrNo(row.lrNo && row.lrNo !== '-' ? row.lrNo : '');
+    setTransportName(row.transport && row.transport !== '-' ? row.transport : (row.transportName || ''));
+    setBundlesQty(String(row.bundles || row.caseCount || '0'));
+    setCaseCount(String(row.caseCount || row.bundles || '0'));
+    setPacking(rawPack === '0' ? '' : rawPack);
+    setTax(row.tax ? String(row.tax).replace(/[^0-9.]/g, '') : '');
+    setTaxPercent('');
+
+    const mappedProducts: ProductRowItem[] = (row.products || []).map((p: any, idx: number) => ({
+      id: p._id || p.id || `edit-prod-${idx}`,
+      particular: p.particular || p.particularName || p.name || '',
+      hsn: p.hsn || '',
+      quantity: String(p.quantity || '0'),
+      rate: String(p.rate || '0'),
+      pktUnit: p.pktUnit && p.pktUnit !== '-' ? p.pktUnit : (p.pkt && p.pkt !== '-' ? p.pkt : 'nos'),
+      amount: String(p.amount || '0'),
+    }));
+    setProductRows(mappedProducts);
 
     setEditBillForm({
       billNo: row.billNo || '',
@@ -1277,16 +1360,98 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       discount: '0',
       packing: rawPack === '0' ? '' : rawPack,
       tax: String(row.tax || '0'),
-      products: (row.products || []).map((p: any, idx: number) => ({
-        id: p._id || p.id || `edit-prod-${idx}`,
-        particular: p.particular || p.particularName || p.name || '',
-        quantity: String(p.quantity || '0'),
-        rate: String(p.rate || '0'),
-        pktUnit: p.pktUnit && p.pktUnit !== '-' ? p.pktUnit : (p.pkt && p.pkt !== '-' ? p.pkt : 'nos'),
-        amount: String(p.amount || '0'),
-      })),
+      products: mappedProducts,
     });
-    setOpenEditParticularModal(true);
+
+    // Switch directly to Create Particular subtab
+    setActiveSubTab('Create Particular');
+
+    // Scroll smoothly to top
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleUpdateExistingParticular = async () => {
+    if (!editingParticularId) return;
+    if (!billNo || !billNo.trim()) {
+      alert('Please enter a Bill Number (Mandatory)');
+      return;
+    }
+    if (!currentCustomerName || !currentCustomerName.trim()) {
+      alert('Please select a Customer');
+      return;
+    }
+    if (!customerPhone || !customerPhone.trim()) {
+      alert('Please enter Customer Mobile / Phone Number (Mandatory)');
+      return;
+    }
+    if (!customerState || !customerState.trim()) {
+      alert('Please select a State (Mandatory)');
+      return;
+    }
+    if (productRows.length === 0) {
+      alert('Please add at least one product row before updating the bill.');
+      return;
+    }
+
+    try {
+      setCreateLoading(true);
+      const targetCustomer = customerOptions.find((c) => c.name.toLowerCase() === (currentCustomerName || '').toLowerCase());
+      const resolvedAddress = customerAddress.trim() || targetCustomer?.address || '';
+
+      await ParticularsApi.update(editingParticularId, {
+        customerName: currentCustomerName || 'General',
+        customerAddress: resolvedAddress,
+        customerPhone: customerPhone.trim(),
+        customerGst: customerGst.trim() || targetCustomer?.gst || '',
+        customerState: customerState.trim() || targetCustomer?.state || '',
+        customerAadhar: customerGst.trim() || targetCustomer?.aadhar || '',
+        customerPan: customerPan.trim() || targetCustomer?.pan || '',
+        bundles: bundlesQty || '0',
+        caseCount: bundlesQty || caseCount || '0',
+        companyName: company.trim() || 'Sri Shanmuga Traders',
+        companyAddress: companyAddress.trim(),
+        companyGst: companyGst.trim(),
+        companyPhone: companyPhone.trim(),
+        traderName: company.trim() || 'Sri Shanmuga Traders',
+        traderAddress: companyAddress.trim(),
+        traderGst: companyGst.trim(),
+        traderPhone: companyPhone.trim(),
+        discount: '0',
+        transport: transportName.trim() || '-',
+        lrNo: lrNo.trim() || '-',
+        packing: packing ? `${packing}%` : '0',
+        billNo: billNo.trim(),
+        tax: String(taxVal.toFixed(2)),
+        amount: subtotalAmount.toFixed(2),
+        total: finalTotalAmount,
+        date: date,
+        products: productRows.map((p) => ({
+          particular: p.particular,
+          hsn: p.hsn || '',
+          quantity: p.quantity,
+          rate: p.rate,
+          pktUnit: p.pktUnit,
+          amount: p.amount,
+        })),
+      });
+
+      await fetchParticulars(particularFilterCustomer);
+      await fetchAccounts(accountFilterCustomer);
+
+      setPdfToast({
+        open: true,
+        message: `Bill #${billNo.trim()} updated successfully!`,
+        severity: 'success',
+      });
+
+      handleCancelEditBill();
+      setActiveSubTab('Particular Details');
+    } catch (err: any) {
+      console.error('Failed to update particular bill:', err);
+      alert('Failed to update particular bill: ' + (err?.message || 'Server error'));
+    } finally {
+      setCreateLoading(false);
+    }
   };
 
   const handleAddEditProductRow = () => {
@@ -1790,25 +1955,85 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
           >
             <Box
               sx={{
-                backgroundColor: '#0B4DB7',
+                backgroundColor: editingParticularId ? '#D97706' : '#0B4DB7',
                 px: 2.2,
                 py: 1.4,
                 minHeight: '48px',
                 display: 'flex',
                 alignItems: 'center',
+                justifyContent: 'space-between',
+                transition: 'background-color 0.2s',
               }}
             >
-              <Typography
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                <Typography
+                  sx={{
+                    color: '#FFFFFF',
+                    fontSize: '14.5px',
+                    fontWeight: 700,
+                    letterSpacing: '-0.01em',
+                  }}
+                >
+                  {editingParticularId
+                    ? `Edit Particular Bill - #${billNo} (${currentCustomerName || 'Customer'})`
+                    : 'Create Particular - Customer'}
+                </Typography>
+                {editingParticularId && (
+                  <Chip
+                    label="EDIT MODE"
+                    size="small"
+                    sx={{
+                      backgroundColor: '#FFFFFF',
+                      color: '#D97706',
+                      fontWeight: 800,
+                      fontSize: '11px',
+                      height: '22px',
+                    }}
+                  />
+                )}
+              </Box>
+
+              {editingParticularId && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={handleCancelEditBill}
+                  sx={{
+                    color: '#FFFFFF',
+                    borderColor: 'rgba(255,255,255,0.7)',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    textTransform: 'none',
+                    py: 0.4,
+                    px: 1.8,
+                    borderRadius: '6px',
+                    '&:hover': {
+                      borderColor: '#FFFFFF',
+                      backgroundColor: 'rgba(255,255,255,0.15)',
+                    },
+                  }}
+                >
+                  Cancel Edit
+                </Button>
+              )}
+            </Box>
+
+            {editingParticularId && (
+              <Alert
+                severity="warning"
                 sx={{
-                  color: '#FFFFFF',
-                  fontSize: '14px',
-                  fontWeight: 700,
-                  letterSpacing: '-0.01em',
+                  m: 2.5,
+                  mb: 0,
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  border: '1px solid #FDE68A',
+                  backgroundColor: '#FFFBEB',
+                  color: '#92400E',
                 }}
               >
-                Create Particular - Customer
-              </Typography>
-            </Box>
+                You are editing Bill #{billNo}. Modify details or items below and click <strong>"Update Bill"</strong> at the bottom to save changes.
+              </Alert>
+            )}
 
             <Box sx={{ p: 2.5 }}>
               <Box
@@ -1887,7 +2112,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                         setCustomerAddress(val.address || '');
                         setCustomerPhone(val.mobile || '');
                         setCustomerGst(val.gst || val.aadhar || val.pan || '');
-                        setCustomerState(val.state || 'Tamil Nadu');
+                        setCustomerState(val.state || '');
                         setCustomerPan(val.pan || '');
                         if (val.address) localStorage.setItem('bussy_bee_particular_cust_addr', val.address);
                         if (val.mobile) localStorage.setItem('bussy_bee_particular_cust_phone', val.mobile);
@@ -1899,7 +2124,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                         setCustomerAddress('');
                         setCustomerPhone('');
                         setCustomerGst('');
-                        setCustomerState('Tamil Nadu');
+                        setCustomerState('');
                         setCustomerPan('');
                         localStorage.removeItem('bussy_bee_particular_cust_addr');
                         localStorage.removeItem('bussy_bee_particular_cust_phone');
@@ -2020,7 +2245,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     renderInput={(params) => (
                       <TextField
                         {...params}
-                        placeholder="Select or search state..."
+                        placeholder="State"
                         sx={{
                           backgroundColor: '#FFFFFF',
                           borderRadius: '6px',
@@ -3069,29 +3294,57 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   </Typography>
                 </Box>
 
-                {/* 4. Submit Button */}
-                <Button
-                  variant="contained"
-                  disableElevation
-                  fullWidth
-                  onClick={handleCreateParticular}
-                  disabled={createLoading}
-                  sx={{
-                    backgroundColor: '#0284C7',
-                    color: '#FFFFFF',
-                    height: '40px',
-                    fontSize: '14px',
-                    fontWeight: 700,
-                    textTransform: 'none',
-                    borderRadius: '6px',
-                    boxShadow: '0 2px 4px rgba(2, 132, 199, 0.25)',
-                    '&:hover': {
-                      backgroundColor: '#0369A1',
-                    },
-                  }}
-                >
-                  {createLoading ? 'Submitting...' : 'Submit'}
-                </Button>
+                {/* 4. Action Buttons */}
+                <Box sx={{ display: 'flex', gap: 1.5 }}>
+                  {editingParticularId && (
+                    <Button
+                      variant="outlined"
+                      fullWidth
+                      onClick={handleCancelEditBill}
+                      sx={{
+                        color: '#64748B',
+                        borderColor: '#CBD5E1',
+                        height: '40px',
+                        fontSize: '13.5px',
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        borderRadius: '6px',
+                        '&:hover': {
+                          borderColor: '#94A3B8',
+                          backgroundColor: '#F8FAFC',
+                        },
+                      }}
+                    >
+                      Cancel Edit
+                    </Button>
+                  )}
+                  <Button
+                    variant="contained"
+                    disableElevation
+                    fullWidth
+                    onClick={editingParticularId ? handleUpdateExistingParticular : handleCreateParticular}
+                    disabled={createLoading}
+                    sx={{
+                      backgroundColor: editingParticularId ? '#D97706' : '#0284C7',
+                      color: '#FFFFFF',
+                      height: '40px',
+                      fontSize: '14px',
+                      fontWeight: 700,
+                      textTransform: 'none',
+                      borderRadius: '6px',
+                      boxShadow: editingParticularId
+                        ? '0 2px 4px rgba(217, 119, 6, 0.25)'
+                        : '0 2px 4px rgba(2, 132, 199, 0.25)',
+                      '&:hover': {
+                        backgroundColor: editingParticularId ? '#B45309' : '#0369A1',
+                      },
+                    }}
+                  >
+                    {createLoading
+                      ? (editingParticularId ? 'Updating...' : 'Submitting...')
+                      : (editingParticularId ? 'Update Bill' : 'Submit')}
+                  </Button>
+                </Box>
               </Box>
             </Box>
           </Paper>
@@ -3106,10 +3359,46 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
             <Box
               sx={{
                 display: 'grid',
-                gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
+                gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' },
                 gap: 2,
               }}
             >
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2.2,
+                  borderRadius: '10px',
+                  border: '1px solid #E2E8F0',
+                  backgroundColor: '#FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 2,
+                }}
+              >
+                <Box
+                  sx={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: '10px',
+                    backgroundColor: '#EFF6FF',
+                    color: '#0B4DB7',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <ReceiptLongRoundedIcon sx={{ fontSize: 24 }} />
+                </Box>
+                <Box>
+                  <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#64748B' }}>
+                    Total Transactions
+                  </Typography>
+                  <Typography sx={{ fontSize: '18px', fontWeight: 800, color: '#0B4DB7' }}>
+                    {overallTotals.count} {accountStartDate || accountEndDate ? '(Filtered)' : ''}
+                  </Typography>
+                </Box>
+              </Paper>
+
               <Paper
                 elevation={0}
                 sx={{
@@ -3410,6 +3699,95 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
               </Box>
             </Box>
 
+            {/* Interactive Date Range Filter Toolbar */}
+            <Box
+              sx={{
+                px: { xs: 2, sm: 3 },
+                py: 1.4,
+                backgroundColor: '#F8FAFC',
+                borderBottom: '1px solid #E2E8F0',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 1.5,
+              }}
+            >
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+                <Typography sx={{ fontSize: '12.5px', fontWeight: 700, color: '#334155' }}>
+                  Filter by Date:
+                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                  <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#64748B' }}>From:</Typography>
+                  <Box sx={{ width: '150px' }}>
+                    <DatePickerField
+                      value={accountStartDate}
+                      onChange={setAccountStartDate}
+                      placeholder="DD-MM-YYYY"
+                      iconSize={15}
+                      inputSx={{ height: '32px', fontSize: '12.5px', backgroundColor: '#FFFFFF' }}
+                    />
+                  </Box>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                  <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#64748B' }}>To:</Typography>
+                  <Box sx={{ width: '150px' }}>
+                    <DatePickerField
+                      value={accountEndDate}
+                      onChange={setAccountEndDate}
+                      placeholder="DD-MM-YYYY"
+                      iconSize={15}
+                      inputSx={{ height: '32px', fontSize: '12.5px', backgroundColor: '#FFFFFF' }}
+                    />
+                  </Box>
+                </Box>
+                {(accountStartDate || accountEndDate) && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => {
+                      setAccountStartDate('');
+                      setAccountEndDate('');
+                    }}
+                    sx={{
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      height: '32px',
+                      textTransform: 'none',
+                      color: '#DC2626',
+                      borderColor: '#FCA5A5',
+                      borderRadius: '6px',
+                      '&:hover': {
+                        borderColor: '#DC2626',
+                        backgroundColor: '#FEF2F2',
+                      },
+                    }}
+                  >
+                    Clear Date Filter
+                  </Button>
+                )}
+              </Box>
+
+              {/* Status / Transaction Count Chip */}
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Chip
+                  label={
+                    accountStartDate || accountEndDate
+                      ? `${sortedAccountDetails.length} transactions (${accountStartDate || 'Start'} to ${accountEndDate || 'Today'})`
+                      : `Total: ${sortedAccountDetails.length} transactions`
+                  }
+                  size="small"
+                  sx={{
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    backgroundColor: accountStartDate || accountEndDate ? '#EFF6FF' : '#F1F5F9',
+                    color: accountStartDate || accountEndDate ? '#1D4ED8' : '#475569',
+                    border: accountStartDate || accountEndDate ? '1px solid #BFDBFE' : '1px solid #E2E8F0',
+                  }}
+                />
+              </Box>
+            </Box>
+
             <TableContainer>
               <Table sx={{ width: '100%' }} aria-label="account details table">
                 <TableHead>
@@ -3454,8 +3832,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     </TableRow>
                   ) : sortedAccountDetails.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={isSuperAdmin ? 9 : 8} align="center" sx={{ py: 6, color: '#64748B' }}>
-                        No account details found {accountFilterCustomer && accountFilterCustomer !== 'ALL' ? `for ${accountFilterCustomer}` : ''}.
+                      <TableCell colSpan={isSuperAdmin ? 9 : 8} align="center" sx={{ py: 6, color: '#64748B', fontSize: '13px' }}>
+                        No account transactions found {accountFilterCustomer && accountFilterCustomer !== 'ALL' ? `for ${accountFilterCustomer}` : ''}
+                        {accountStartDate || accountEndDate ? ` within the date range (${accountStartDate || 'Start'} to ${accountEndDate || 'Today'})` : ''}.
                       </TableCell>
                     </TableRow>
                   ) : (

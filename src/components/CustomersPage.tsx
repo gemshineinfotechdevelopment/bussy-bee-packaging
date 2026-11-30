@@ -292,42 +292,12 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
         <Box
           sx={{
             display: 'flex',
-            flexDirection: { xs: 'column', md: 'row' },
-            justifyContent: 'space-between',
-            alignItems: { xs: 'stretch', md: 'center' },
-            gap: 2,
-            mb: 3,
+            flexDirection: { xs: 'column', sm: 'row' },
+            alignItems: { xs: 'stretch', sm: 'center' },
+            flexWrap: 'wrap',
+            gap: 1.5,
           }}
         >
-          <Box>
-            <Typography
-              variant="h1"
-              sx={{
-                fontSize: { xs: '24px', sm: '28px' },
-                fontWeight: 800,
-                color: '#0F172A',
-                letterSpacing: '-0.025em',
-                lineHeight: 1.2,
-              }}
-            >
-              Customers
-            </Typography>
-            <Typography sx={{ fontSize: '13px', color: '#64748B', mt: 0.3, fontWeight: 500 }}>
-              {isSuperAdmin
-                ? 'Customer directory with live Debit (Purchases), Credit (Paid/Advance), and Balance'
-                : 'Customer directory and account status'}
-            </Typography>
-          </Box>
-
-          <Box
-            sx={{
-              display: 'flex',
-              flexDirection: { xs: 'column', sm: 'row' },
-              alignItems: { xs: 'stretch', sm: 'center' },
-              flexWrap: 'wrap',
-              gap: 1.5,
-            }}
-          >
             {/* Search Box */}
             <Box
               sx={{
@@ -448,7 +418,6 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
             </Box>
           </Box>
         </Box>
-      </Box>
 
       {/* Main Table Card */}
       <Paper

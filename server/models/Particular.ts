@@ -59,7 +59,7 @@ const ParticularSchema: Schema = new Schema(
     customerAddress: { type: String, default: '', trim: true },
     customerPhone: { type: String, default: '', trim: true },
     customerGst: { type: String, default: '', trim: true },
-    customerState: { type: String, default: 'Tamil Nadu', trim: true },
+    customerState: { type: String, default: '', trim: true },
     customerAadhar: { type: String, default: '', trim: true },
     customerPan: { type: String, default: '', trim: true },
     bundles: { type: String, default: '0', trim: true },

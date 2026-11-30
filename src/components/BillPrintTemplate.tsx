@@ -55,11 +55,12 @@ interface BillPrintTemplateProps {
  * Converts a number to Indian Rupees in words
  */
 export function formatStateName(state?: string): string {
-  if (!state) return 'Tamil Nadu';
-  return state
+  if (!state) return '-';
+  const clean = state
     .replace(/,\s*Code\s*:\s*\d+/gi, '')
     .replace(/Code\s*:\s*\d+/gi, '')
-    .trim() || 'Tamil Nadu';
+    .trim();
+  return clean || '-';
 }
 
 export function numberToWords(amount: number): string {
@@ -302,7 +303,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
   const effectiveCgstRate = gstGroups[0]?.cgstRate || '2.5';
   const effectiveSgstRate = gstGroups[0]?.sgstRate || '2.5';
 
-  const custAddr = bill.customerAddress && bill.customerAddress.trim() ? bill.customerAddress.trim() : 'SIVAKASI';
+  const custAddr = bill.customerAddress && bill.customerAddress.trim() ? bill.customerAddress.trim() : '-';
   const custGst = bill.customerGst && bill.customerGst.trim() ? bill.customerGst.trim() : '';
 
   // Formatted bill number for invoice (e.g. 109 or #109)
