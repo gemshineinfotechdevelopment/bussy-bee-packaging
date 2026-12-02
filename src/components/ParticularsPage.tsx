@@ -264,7 +264,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   const [customerPhone, setCustomerPhone] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_phone') || '');
   const [customerGst, setCustomerGst] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_gst') || '');
   const [customerPan, setCustomerPan] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_pan') || '');
-  const [packing, setPacking] = useState<string>('');
   const [billNo, setBillNo] = useState<string>('');
   const [tax, setTax] = useState<string>('');
   const [taxPercent, setTaxPercent] = useState<string>('');
@@ -769,15 +768,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     return productRows.reduce((acc, row) => acc + (parseFloat(row.amount) || 0), 0);
   }, [productRows]);
 
-  // Packing Calculation (Percentage based)
-  const packingVal = useMemo(() => {
-    if (!packing) return 0;
-    const cleanPack = String(packing).trim().replace(/[^0-9.]/g, '');
-    const num = parseFloat(cleanPack) || 0;
-    if (num <= 0) return 0;
-    return (subtotalAmount * num) / 100;
-  }, [packing, subtotalAmount]);
-
   // Tax Calculation (Mutually exclusive: Fixed ₹ Amount OR Dropdown %)
   const taxVal = useMemo(() => {
     if (tax && parseFloat(tax) > 0) {
@@ -786,15 +776,15 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     }
     if (taxPercent && parseFloat(taxPercent) > 0) {
       const pct = parseFloat(taxPercent) || 0;
-      return ((subtotalAmount + packingVal) * pct) / 100;
+      return (subtotalAmount * pct) / 100;
     }
     return 0;
-  }, [tax, taxPercent, subtotalAmount, packingVal]);
+  }, [tax, taxPercent, subtotalAmount]);
 
   // Raw Net Total before Round Off
   const rawTotalAmount = useMemo(() => {
-    return Math.max(0, subtotalAmount + packingVal + taxVal);
-  }, [subtotalAmount, packingVal, taxVal]);
+    return Math.max(0, subtotalAmount + taxVal);
+  }, [subtotalAmount, taxVal]);
 
   // Round Off Difference: (.5 & above rounds up (+1), below .5 rounds down)
   const roundOffDiff = useMemo(() => {
@@ -890,7 +880,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         discount: '0',
         transport: transportName.trim() || '-',
         lrNo: lrNo.trim() || '-',
-        packing: packing ? `${packing}%` : '0',
+        packing: '0',
         billNo: billNo.trim(),
         tax: String(taxVal.toFixed(2)),
         amount: subtotalAmount.toFixed(2),
@@ -943,7 +933,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         })),
         amount: subtotalAmount.toFixed(2),
         discount: '0',
-        packing: packing ? `${packing}%` : '0',
+        packing: '0',
         tax: String(taxVal.toFixed(2)),
         total: finalTotalAmount,
       };
@@ -957,7 +947,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       setProductRows([]);
       setCaseCount('0');
       setBundlesQty('0');
-      setPacking('');
       setTax('');
       setTaxPercent('');
       setTransportName('');
@@ -1303,7 +1292,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     setProductRows([]);
     setCaseCount('0');
     setBundlesQty('0');
-    setPacking('');
     setTax('');
     setTaxPercent('');
     setTransportName('');
@@ -1338,7 +1326,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     setTransportName(row.transport && row.transport !== '-' ? row.transport : (row.transportName || ''));
     setBundlesQty(String(row.bundles || row.caseCount || '0'));
     setCaseCount(String(row.caseCount || row.bundles || '0'));
-    setPacking(rawPack === '0' ? '' : rawPack);
     setTax(row.tax ? String(row.tax).replace(/[^0-9.]/g, '') : '');
     setTaxPercent('');
 
@@ -1422,7 +1409,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         discount: '0',
         transport: transportName.trim() || '-',
         lrNo: lrNo.trim() || '-',
-        packing: packing ? `${packing}%` : '0',
+        packing: '0',
         billNo: billNo.trim(),
         tax: String(taxVal.toFixed(2)),
         amount: subtotalAmount.toFixed(2),
@@ -3151,43 +3138,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
 
                 <Divider sx={{ my: 0.2 }} />
 
-                {/* 2. Packing Box and Tax Boxes (Stacked Vertically) */}
+                {/* 2. Tax Boxes (Stacked Vertically) */}
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                  {/* Packing (%) Box */}
-                  <Box>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.4 }}>
-                      <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>
-                        Packing (%)
-                      </Typography>
-                      {packingVal > 0 && (
-                        <Typography sx={{ fontSize: '10.5px', fontWeight: 700, color: '#16A34A' }}>
-                          +₹{packingVal.toFixed(2)}
-                        </Typography>
-                      )}
-                    </Box>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      placeholder="0"
-                      value={packing}
-                      onChange={(e) => setPacking(e.target.value)}
-                      slotProps={{
-                        input: {
-                          sx: {
-                            fontSize: '13px',
-                            fontWeight: 600,
-                            height: '36px',
-                            backgroundColor: '#FFFFFF',
-                            borderRadius: '6px',
-                            '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
-                            '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#94A3B8' },
-                            '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#0B4DB7', borderWidth: '1.5px' },
-                          },
-                        },
-                      }}
-                    />
-                  </Box>
-
                   {/* Tax (₹) Box */}
                   <Box>
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.4 }}>
