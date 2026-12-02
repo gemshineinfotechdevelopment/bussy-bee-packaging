@@ -258,10 +258,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     () => localStorage.getItem('bussy_bee_company_phone') || ''
   );
   const [customerAddress, setCustomerAddress] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_addr') || '');
-  const [customerState, setCustomerState] = useState<string>(() => {
-    const s = localStorage.getItem('bussy_bee_particular_cust_state');
-    return s && s !== 'Tamil Nadu' ? s : '';
-  });
+  const [customerState, setCustomerState] = useState<string>('');
   const [transportName, setTransportName] = useState<string>(() => localStorage.getItem('bussy_bee_particular_transport') || '');
   const [lrNo, setLrNo] = useState<string>(() => localStorage.getItem('bussy_bee_particular_lr_no') || '');
   const [customerPhone, setCustomerPhone] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_phone') || '');
@@ -449,6 +446,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         if (match.gst) {
           setCustomerGst(match.gst);
         }
+        if (match.state) {
+          setCustomerState(match.state);
+        }
       }
     } else {
       setCurrentCustomerName('');
@@ -457,6 +457,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       setCustomerAddress('');
       setCustomerPhone('');
       setCustomerGst('');
+      setCustomerState('');
+      setCustomerPan('');
+      localStorage.removeItem('bussy_bee_particular_cust_state');
     }
   }, [initialCustomerName, customerOptions, initialSubTab]);
 
@@ -533,7 +536,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
             gst: c.gst,
             mobile: c.mobile || c.phone || '',
             aadhar: c.aadhar || '',
-            state: c.state || 'Tamil Nadu',
+            state: c.state || '',
             pan: c.pan || '',
           }));
           setCustomerOptions(mapped);
@@ -2226,26 +2229,36 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   </Typography>
                   <Autocomplete
                     fullWidth
+                    freeSolo
                     size="small"
-                    autoHighlight
                     openOnFocus
                     options={INDIAN_STATES}
-                    value={customerState || null}
+                    value={customerState}
+                    inputValue={customerState}
                     onChange={(_event, newValue) => {
-                      const val = newValue || '';
+                      const val = typeof newValue === 'string' ? newValue : '';
                       setCustomerState(val);
-                      localStorage.setItem('bussy_bee_particular_cust_state', val);
+                      if (val) {
+                        localStorage.setItem('bussy_bee_particular_cust_state', val);
+                      } else {
+                        localStorage.removeItem('bussy_bee_particular_cust_state');
+                      }
                     }}
                     onInputChange={(_event, newInputValue, reason) => {
                       if (reason === 'input' || reason === 'clear') {
-                        setCustomerState(newInputValue || '');
-                        localStorage.setItem('bussy_bee_particular_cust_state', newInputValue || '');
+                        const val = newInputValue || '';
+                        setCustomerState(val);
+                        if (val) {
+                          localStorage.setItem('bussy_bee_particular_cust_state', val);
+                        } else {
+                          localStorage.removeItem('bussy_bee_particular_cust_state');
+                        }
                       }
                     }}
                     renderInput={(params) => (
                       <TextField
                         {...params}
-                        placeholder="State"
+                        placeholder="Search for state"
                         sx={{
                           backgroundColor: '#FFFFFF',
                           borderRadius: '6px',
@@ -3795,27 +3808,30 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     <TableCell sx={{ py: 1.5, px: { xs: 2, sm: 3 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '60px' }}>
                       SL.NO
                     </TableCell>
-                    <TableCell sx={{ py: 1.5, px: { xs: 1.5, sm: 2.5 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '110px' }}>
+                    <TableCell sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '105px' }}>
                       DATE
                     </TableCell>
-                    <TableCell sx={{ py: 1.5, px: { xs: 1.5, sm: 2.5 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '140px' }}>
-                      CUSTOMER
+                    <TableCell sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '150px' }}>
+                      CUSTOMER NAME
                     </TableCell>
-                    <TableCell sx={{ py: 1.5, px: { xs: 2, sm: 2.5 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B' }}>
-                      PRODUCT NAME
-                    </TableCell>
-                    <TableCell sx={{ py: 1.5, px: { xs: 1.5, sm: 2.5 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '150px' }}>
+                    <TableCell sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '150px' }}>
                       ADDRESS
                     </TableCell>
-                    <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2.5 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '110px' }}>
+                    <TableCell align="center" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '130px' }}>
+                      PAYMENT TYPE
+                    </TableCell>
+                    <TableCell sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '160px' }}>
+                      TRANSFER TO
+                    </TableCell>
+                    <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '105px' }}>
                       DEBIT
                     </TableCell>
                     {isSuperAdmin && (
-                      <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2.5 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '110px' }}>
+                      <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '105px' }}>
                         CREDIT
                       </TableCell>
                     )}
-                    <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2.5 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '120px' }}>
+                    <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '115px' }}>
                       BALANCE
                     </TableCell>
                     <TableCell align="center" sx={{ py: 1.5, px: { xs: 2, sm: 3 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '70px' }}>
@@ -3826,13 +3842,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                 <TableBody>
                   {accountLoading ? (
                     <TableRow>
-                      <TableCell colSpan={isSuperAdmin ? 9 : 8} align="center" sx={{ py: 6 }}>
+                      <TableCell colSpan={isSuperAdmin ? 10 : 9} align="center" sx={{ py: 6 }}>
                         <CircularProgress size={32} sx={{ color: '#0B4DB7' }} />
                       </TableCell>
                     </TableRow>
                   ) : sortedAccountDetails.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={isSuperAdmin ? 9 : 8} align="center" sx={{ py: 6, color: '#64748B', fontSize: '13px' }}>
+                      <TableCell colSpan={isSuperAdmin ? 10 : 9} align="center" sx={{ py: 6, color: '#64748B', fontSize: '13px' }}>
                         No account transactions found {accountFilterCustomer && accountFilterCustomer !== 'ALL' ? `for ${accountFilterCustomer}` : ''}
                         {accountStartDate || accountEndDate ? ` within the date range (${accountStartDate || 'Start'} to ${accountEndDate || 'Today'})` : ''}.
                       </TableCell>
@@ -3841,6 +3857,19 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     sortedAccountDetails.map((row: any, index: number) => {
                       const isLast = index === sortedAccountDetails.length - 1;
                       const rowId = row._id || row.id || '';
+                      const credNum = parseFloat(String(row.credit || '0').replace(/,/g, '')) || 0;
+                      const isCreditEntry =
+                        row.type === 'CREDIT' || row.type === 'PAYMENT' || row.type === 'ADVANCE' || credNum > 0;
+                      const paymentTypeDisplay = isCreditEntry
+                        ? row.paymentType || row.paymentMode || '-'
+                        : '-';
+                      const transferToDisplay = isCreditEntry
+                        ? row.transferredTo ||
+                          (row.companyName && row.companyName !== 'General' && row.companyName !== '-'
+                            ? row.companyName
+                            : '-')
+                        : '-';
+
                       return (
                         <TableRow
                           key={rowId || index}
@@ -3853,35 +3882,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                           <TableCell sx={{ py: 1.6, px: { xs: 2, sm: 3 }, fontSize: '13.5px', fontWeight: 600, color: '#1E293B', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
                             {index + 1}
                           </TableCell>
-                          <TableCell sx={{ py: 1.6, px: { xs: 1.5, sm: 2.5 }, fontSize: '13.5px', fontWeight: 500, color: '#475569', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
+                          <TableCell sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13.5px', fontWeight: 500, color: '#475569', whiteSpace: 'nowrap', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
                             {row.date}
                           </TableCell>
-                          <TableCell sx={{ py: 1.6, px: { xs: 1.5, sm: 2.5 }, fontSize: '13.5px', fontWeight: 700, color: '#0B4DB7', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
+                          <TableCell sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13.5px', fontWeight: 700, color: '#0B4DB7', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
                             {row.customerName}
                           </TableCell>
-                          <TableCell sx={{ py: 1.6, px: { xs: 2, sm: 2.5 }, fontSize: '13.5px', fontWeight: 600, color: '#0F172A', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', maxWidth: '240px' }}>
-                            {(() => {
-                              if (row.productName && row.productName !== 'General' && row.productName !== '-') {
-                                return row.productName;
-                              }
-                              const matchedPart = particularDetails.find(
-                                (p: any) =>
-                                  (row.particularId && (p._id === row.particularId || p.id === row.particularId)) ||
-                                  (row.billNo && p.billNo === row.billNo)
-                              );
-                              if (matchedPart && matchedPart.products && matchedPart.products.length > 0) {
-                                return matchedPart.products.map((p: any) => p.particular).filter(Boolean).join(', ');
-                              }
-                              if (row.companyName && row.companyName !== 'General' && row.companyName !== '-') {
-                                return row.companyName;
-                              }
-                              if (row.type === 'CREDIT' || row.type === 'ADVANCE') {
-                                return row.notes || row.paymentMode || 'Credit Added';
-                              }
-                              return '-';
-                            })()}
-                          </TableCell>
-                          <TableCell sx={{ py: 1.6, px: { xs: 1.5, sm: 2.5 }, fontSize: '13px', fontWeight: 500, color: '#334155', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', maxWidth: '160px' }}>
+                          <TableCell sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13px', fontWeight: 500, color: '#334155', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', maxWidth: '160px' }}>
                             {(() => {
                               const targetCustomer = customerOptions.find(
                                 (c) => c.name.toLowerCase() === (row.customerName || '').toLowerCase()
@@ -3903,11 +3910,25 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                               );
                             })()}
                           </TableCell>
-                          <TableCell align="right" sx={{ py: 1.6, px: { xs: 1.5, sm: 2.5 }, fontSize: '13.5px', fontWeight: 500, color: '#DC2626', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
+                          <TableCell align="center" sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13px', fontWeight: 600, color: paymentTypeDisplay !== '-' ? '#0F172A' : '#94A3B8', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
+                            {paymentTypeDisplay}
+                          </TableCell>
+                          <TableCell sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13px', fontWeight: 600, color: transferToDisplay !== '-' ? '#0F172A' : '#94A3B8', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', maxWidth: '170px' }}>
+                            {transferToDisplay !== '-' ? (
+                              <Tooltip title={transferToDisplay} arrow>
+                                <span style={{ display: 'inline-block', maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }}>
+                                  {transferToDisplay}
+                                </span>
+                              </Tooltip>
+                            ) : (
+                              '-'
+                            )}
+                          </TableCell>
+                          <TableCell align="right" sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13.5px', fontWeight: 500, color: '#DC2626', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
                             {row.debit}
                           </TableCell>
                           {isSuperAdmin && (
-                            <TableCell align="right" sx={{ py: 1.6, px: { xs: 1.5, sm: 2.5 }, fontSize: '13.5px', fontWeight: 600, color: '#16A34A', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
+                            <TableCell align="right" sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13.5px', fontWeight: 600, color: '#16A34A', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
                               {row.credit}
                             </TableCell>
                           )}

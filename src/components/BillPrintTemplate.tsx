@@ -315,6 +315,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
       style={{
         width: '100%',
         maxWidth: '820px',
+        minHeight: '274mm',
         margin: '0 auto',
         backgroundColor: '#FFFFFF',
         color: '#000000',
@@ -323,6 +324,8 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
         boxSizing: 'border-box',
         fontSize: '11.5px',
         lineHeight: 1.3,
+        display: 'flex',
+        flexDirection: 'column',
       }}
     >
       {/* 1. Top Title Bar matching photo */}
@@ -333,6 +336,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
           alignItems: 'center',
           padding: '4px 10px',
           borderBottom: '1px solid #000000',
+          flexShrink: 0,
         }}
       >
         <div style={{ width: '160px' }}></div>
@@ -361,7 +365,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
       </div>
 
       {/* 2. Top Header Grid: Left (Company Details + Consignee/Buyer) | Right (Invoice Metadata Grid) */}
-      <div style={{ display: 'flex', borderBottom: '1px solid #000000' }}>
+      <div style={{ display: 'flex', borderBottom: '1px solid #000000', flexShrink: 0 }}>
         {/* Left Column (50% Width) */}
         <div style={{ width: '50%', borderRight: '1px solid #000000', display: 'flex', flexDirection: 'column' }}>
           {/* Company Info Box */}
@@ -534,33 +538,51 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
         </div>
       </div>
 
-      {/* 3. Products Table matching Image 2 */}
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px' }}>
-        <thead>
-          <tr style={{ borderBottom: '1px solid #000000' }}>
-            <th style={{ width: '5%', borderRight: '1px solid #000000', padding: '5px 2px', textAlign: 'center', fontSize: '11px', fontWeight: 'bold' }}>
-              Sl<br />No.
-            </th>
-            <th style={{ width: '45%', borderRight: '1px solid #000000', padding: '5px 8px', textAlign: 'left', fontSize: '11px', fontWeight: 'bold' }}>
-              Description of Goods
-            </th>
-            <th style={{ width: '12%', borderRight: '1px solid #000000', padding: '5px 4px', textAlign: 'center', fontSize: '11px', fontWeight: 'bold' }}>
-              HSN/SAC
-            </th>
-            <th style={{ width: '14%', borderRight: '1px solid #000000', padding: '5px 6px', textAlign: 'right', fontSize: '11px', fontWeight: 'bold' }}>
-              Quantity
-            </th>
-            <th style={{ width: '10%', borderRight: '1px solid #000000', padding: '5px 6px', textAlign: 'right', fontSize: '11px', fontWeight: 'bold' }}>
-              Rate
-            </th>
-            <th style={{ width: '5%', borderRight: '1px solid #000000', padding: '5px 4px', textAlign: 'center', fontSize: '11px', fontWeight: 'bold' }}>
-              per
-            </th>
-            <th style={{ width: '9%', padding: '5px 8px', textAlign: 'right', fontSize: '11px', fontWeight: 'bold' }}>
-              Amount
-            </th>
-          </tr>
-        </thead>
+      {/* 3. Products Table (stretches down to fill A4 page height) */}
+      <div style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', width: '100%' }}>
+        <table
+          style={{
+            width: '100%',
+            tableLayout: 'fixed',
+            borderCollapse: 'separate',
+            borderSpacing: 0,
+            fontSize: '11.5px',
+          }}
+        >
+          <colgroup>
+            <col style={{ width: '5%' }} />
+            <col style={{ width: '42%' }} />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: '6%' }} />
+            <col style={{ width: '12%' }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th style={{ borderBottom: '1px solid #000000', borderRight: '1px solid #000000', padding: '5px 2px', textAlign: 'center', fontSize: '11px', fontWeight: 'bold' }}>
+                Sl<br />No.
+              </th>
+              <th style={{ borderBottom: '1px solid #000000', borderRight: '1px solid #000000', padding: '5px 8px', textAlign: 'left', fontSize: '11px', fontWeight: 'bold' }}>
+                Description of Goods
+              </th>
+              <th style={{ borderBottom: '1px solid #000000', borderRight: '1px solid #000000', padding: '5px 4px', textAlign: 'center', fontSize: '11px', fontWeight: 'bold' }}>
+                HSN/SAC
+              </th>
+              <th style={{ borderBottom: '1px solid #000000', borderRight: '1px solid #000000', padding: '5px 6px', textAlign: 'right', fontSize: '11px', fontWeight: 'bold' }}>
+                Quantity
+              </th>
+              <th style={{ borderBottom: '1px solid #000000', borderRight: '1px solid #000000', padding: '5px 6px', textAlign: 'right', fontSize: '11px', fontWeight: 'bold' }}>
+                Rate
+              </th>
+              <th style={{ borderBottom: '1px solid #000000', borderRight: '1px solid #000000', padding: '5px 4px', textAlign: 'center', fontSize: '11px', fontWeight: 'bold' }}>
+                per
+              </th>
+              <th style={{ borderBottom: '1px solid #000000', padding: '5px 8px', textAlign: 'right', fontSize: '11px', fontWeight: 'bold' }}>
+                Amount
+              </th>
+            </tr>
+          </thead>
         <tbody>
           {(bill.products || []).length === 0 ? (
             <tr>
@@ -661,30 +683,64 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
             })
           )}
         </tbody>
-        <tfoot>
-          {/* Total Row */}
-          <tr style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', fontWeight: 'bold' }}>
-            <td colSpan={2} style={{ borderRight: '1px solid #000000', padding: '6px 8px', textAlign: 'right' }}>
-              Total
-            </td>
-            <td style={{ borderRight: '1px solid #000000' }}></td>
-            <td style={{ borderRight: '1px solid #000000', textAlign: 'right', padding: '6px 6px', fontWeight: 'bold' }}>
-              {totalQuantity} {primaryUnit}
-            </td>
-            <td style={{ borderRight: '1px solid #000000' }}></td>
-            <td style={{ borderRight: '1px solid #000000' }}></td>
-            <td style={{ textAlign: 'right', padding: '6px 8px', fontWeight: 'bold', fontSize: '12px' }}>
-              ₹ {formattedTotal}
-            </td>
-          </tr>
-          <tr>
-            <td colSpan={7} style={{ textAlign: 'right', padding: '2px 8px', fontSize: '10px', fontStyle: 'italic', color: '#444444' }}>
-              E. & O.E
-            </td>
-          </tr>
-        </tfoot>
-      </table>
+        </table>
 
+        {/* Vertical column dividers stretching empty space down to Total */}
+        <div style={{ flex: '1 0 auto', display: 'flex', width: '100%', minHeight: '24px' }}>
+          <div style={{ width: '5%', borderRight: '1px solid #000000', boxSizing: 'border-box' }} />
+          <div style={{ width: '42%', borderRight: '1px solid #000000', boxSizing: 'border-box' }} />
+          <div style={{ width: '11%', borderRight: '1px solid #000000', boxSizing: 'border-box' }} />
+          <div style={{ width: '14%', borderRight: '1px solid #000000', boxSizing: 'border-box' }} />
+          <div style={{ width: '10%', borderRight: '1px solid #000000', boxSizing: 'border-box' }} />
+          <div style={{ width: '6%', borderRight: '1px solid #000000', boxSizing: 'border-box' }} />
+          <div style={{ width: '12%', boxSizing: 'border-box' }} />
+        </div>
+
+        <table
+          style={{
+            width: '100%',
+            tableLayout: 'fixed',
+            borderCollapse: 'separate',
+            borderSpacing: 0,
+            fontSize: '11.5px',
+          }}
+        >
+          <colgroup>
+            <col style={{ width: '5%' }} />
+            <col style={{ width: '42%' }} />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '14%' }} />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: '6%' }} />
+            <col style={{ width: '12%' }} />
+          </colgroup>
+          <tfoot>
+            {/* Total Row */}
+            <tr style={{ fontWeight: 'bold' }}>
+              <td colSpan={2} style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', padding: '6px 8px', textAlign: 'right' }}>
+                Total
+              </td>
+              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', textAlign: 'right', padding: '6px 6px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                {totalQuantity} {primaryUnit}
+              </td>
+              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', textAlign: 'right', padding: '6px 8px', fontWeight: 'bold', fontSize: '12px', whiteSpace: 'nowrap' }}>
+                ₹ {formattedTotal}
+              </td>
+            </tr>
+            <tr>
+              <td colSpan={7} style={{ textAlign: 'right', padding: '2px 8px', fontSize: '10px', fontStyle: 'italic', color: '#444444' }}>
+                E. & O.E
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {/* Bottom sections pinned to bottom */}
+      <div style={{ flexShrink: 0 }}>
       {/* 4. Amount Chargeable (in words) matching photo */}
       <div style={{ borderTop: '1px solid #000000', padding: '6px 10px', borderBottom: '1px solid #000000' }}>
         <div style={{ fontSize: '10px', color: '#444444' }}>Amount Chargeable (in words)</div>
@@ -813,6 +869,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
         }}
       >
         This is a Computer Generated Invoice
+      </div>
       </div>
     </div>
   );

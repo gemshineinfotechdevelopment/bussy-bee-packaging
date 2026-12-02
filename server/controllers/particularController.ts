@@ -158,6 +158,9 @@ export const createParticular = async (req: Request, res: Response, next: NextFu
         debit: billTotalNum.toFixed(2),
         credit: '0.00',
         balance: '0.00',
+        paymentMode: '',
+        paymentType: '',
+        transferredTo: '',
         type: 'BILL',
       });
 
@@ -288,6 +291,9 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
         debit: billTotalNum.toFixed(2),
         credit: '0.00',
         balance: '0.00',
+        paymentMode: '',
+        paymentType: '',
+        transferredTo: '',
         type: 'BILL',
       });
     }

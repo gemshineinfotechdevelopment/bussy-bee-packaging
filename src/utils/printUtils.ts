@@ -306,7 +306,7 @@ export const generateBillHtml = (bill: BillPrintData): string => {
   <style>
     @page {
       size: A4 portrait;
-      margin: 8mm 10mm;
+      margin: 1cm;
     }
     *, *:before, *:after {
       box-sizing: border-box;
@@ -314,6 +314,8 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       padding: 0;
     }
     html, body {
+      width: 100%;
+      height: 100%;
       background: #FFFFFF;
       color: #000000;
       font-family: Arial, Helvetica, sans-serif;
@@ -324,10 +326,12 @@ export const generateBillHtml = (bill: BillPrintData): string => {
     }
     .bill-wrapper {
       width: 100%;
-      max-width: 794px;
+      min-height: 274mm;
       margin: 0 auto;
       border: 1.5px solid #000000;
       background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
     }
     .top-bar {
       display: flex;
@@ -335,6 +339,7 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       align-items: center;
       padding: 4px 10px;
       border-bottom: 1px solid #000000;
+      flex-shrink: 0;
     }
     .top-title {
       font-size: 15px;
@@ -352,6 +357,7 @@ export const generateBillHtml = (bill: BillPrintData): string => {
     .grid-2col {
       display: flex;
       border-bottom: 1px solid #000000;
+      flex-shrink: 0;
     }
     .grid-left {
       width: 50%;
@@ -391,9 +397,17 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       padding: 6px 10px;
       min-height: 68px;
     }
+    .goods-section {
+      flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+    }
     .prod-table {
       width: 100%;
-      border-collapse: collapse;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0;
       font-size: 11.5px;
     }
     .prod-table th {
@@ -404,6 +418,12 @@ export const generateBillHtml = (bill: BillPrintData): string => {
     }
     .prod-table td {
       padding: 6px;
+    }
+    .goods-spacer {
+      flex: 1 0 auto;
+      display: flex;
+      width: 100%;
+      min-height: 24px;
     }
     .gst-table {
       width: 100%;
@@ -512,98 +532,135 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       </div>
     </div>
 
-    <!-- 3. Goods Table matching Image 2 -->
-    <table class="prod-table">
-      <thead>
-        <tr>
-          <th style="width: 5%; border-right: 1px solid #000000; text-align: center;">Sl<br/>No.</th>
-          <th style="width: 45%; border-right: 1px solid #000000; text-align: left; padding-left: 8px;">Description of Goods</th>
-          <th style="width: 12%; border-right: 1px solid #000000; text-align: center;">HSN/SAC</th>
-          <th style="width: 14%; border-right: 1px solid #000000; text-align: right;">Quantity</th>
-          <th style="width: 10%; border-right: 1px solid #000000; text-align: right;">Rate</th>
-          <th style="width: 5%; border-right: 1px solid #000000; text-align: center;">per</th>
-          <th style="width: 9%; text-align: right; padding-right: 8px;">Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${productRowsHtml}
-      </tbody>
-      <tfoot>
-        <tr style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; font-weight: bold;">
-          <td colspan="2" style="border-right: 1px solid #000000; text-align: right; padding: 6px 8px;">Total</td>
-          <td style="border-right: 1px solid #000000;"></td>
-          <td style="border-right: 1px solid #000000; text-align: right; padding: 6px 6px; font-weight: bold;">${totalQuantity} ${primaryUnit}</td>
-          <td style="border-right: 1px solid #000000;"></td>
-          <td style="border-right: 1px solid #000000;"></td>
-          <td style="text-align: right; padding: 6px 8px; font-weight: bold; font-size: 12px;">₹ ${formattedTotal}</td>
-        </tr>
-        <tr>
-          <td colspan="7" style="text-align: right; padding: 2px 8px; font-size: 10px; font-style: italic; color: #444444;">E. & O.E</td>
-        </tr>
-      </tfoot>
-    </table>
+    <!-- 3. Goods Table (stretches down to fill A4 page) -->
+    <div class="goods-section">
+      <table class="prod-table">
+        <colgroup>
+          <col style="width: 5%;" />
+          <col style="width: 42%;" />
+          <col style="width: 11%;" />
+          <col style="width: 14%;" />
+          <col style="width: 10%;" />
+          <col style="width: 6%;" />
+          <col style="width: 12%;" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th style="border-right: 1px solid #000000; text-align: center;">Sl<br/>No.</th>
+            <th style="border-right: 1px solid #000000; text-align: left; padding-left: 8px;">Description of Goods</th>
+            <th style="border-right: 1px solid #000000; text-align: center;">HSN/SAC</th>
+            <th style="border-right: 1px solid #000000; text-align: right;">Quantity</th>
+            <th style="border-right: 1px solid #000000; text-align: right;">Rate</th>
+            <th style="border-right: 1px solid #000000; text-align: center;">per</th>
+            <th style="text-align: right; padding-right: 8px;">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${productRowsHtml}
+        </tbody>
+      </table>
 
-    <!-- 4. Amount Chargeable (in words) -->
-    <div style="border-top: 1px solid #000000; padding: 6px 10px; border-bottom: 1px solid #000000;">
-      <div style="font-size: 10px; color: #444444;">Amount Chargeable (in words)</div>
-      <div style="font-size: 12.5px; font-weight: bold; margin-top: 2px;">${numberToWords(roundedTotalNum)}</div>
+      <!-- Vertical column dividers stretching empty space down to Total -->
+      <div class="goods-spacer">
+        <div style="width: 5%; border-right: 1px solid #000000;"></div>
+        <div style="width: 42%; border-right: 1px solid #000000;"></div>
+        <div style="width: 11%; border-right: 1px solid #000000;"></div>
+        <div style="width: 14%; border-right: 1px solid #000000;"></div>
+        <div style="width: 10%; border-right: 1px solid #000000;"></div>
+        <div style="width: 6%; border-right: 1px solid #000000;"></div>
+        <div style="width: 12%;"></div>
+      </div>
+
+      <table class="prod-table">
+        <colgroup>
+          <col style="width: 5%;" />
+          <col style="width: 42%;" />
+          <col style="width: 11%;" />
+          <col style="width: 14%;" />
+          <col style="width: 10%;" />
+          <col style="width: 6%;" />
+          <col style="width: 12%;" />
+        </colgroup>
+        <tfoot>
+          <tr style="font-weight: bold;">
+            <td colspan="2" style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 6px 8px;">Total</td>
+            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 6px 6px; font-weight: bold; white-space: nowrap;">${totalQuantity} ${primaryUnit}</td>
+            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; text-align: right; padding: 6px 8px; font-weight: bold; font-size: 12px; white-space: nowrap;">₹ ${formattedTotal}</td>
+          </tr>
+          <tr>
+            <td colspan="7" style="text-align: right; padding: 2px 8px; font-size: 10px; font-style: italic; color: #444444;">E. & O.E</td>
+          </tr>
+        </tfoot>
+      </table>
     </div>
 
-    <!-- 5. Tax Breakdown Table -->
-    <table class="gst-table">
-      <thead>
-        <tr style="border-bottom: 1px solid #000000;">
-          <th rowspan="2" style="width: 15%; border-right: 1px solid #000000; text-align: center;">HSN/SAC</th>
-          <th rowspan="2" style="width: 15%; border-right: 1px solid #000000; text-align: right;">Taxable<br/>Value</th>
-          <th colspan="2" style="width: 25%; border-right: 1px solid #000000; text-align: center; border-bottom: 1px solid #000000;">CGST</th>
-          <th colspan="2" style="width: 25%; border-right: 1px solid #000000; text-align: center; border-bottom: 1px solid #000000;">SGST/UTGST</th>
-          <th rowspan="2" style="width: 20%; text-align: right;">Total<br/>Tax Amount</th>
-        </tr>
-        <tr style="border-bottom: 1px solid #000000;">
-          <th style="width: 10%; border-right: 1px solid #000000; text-align: center;">Rate</th>
-          <th style="width: 15%; border-right: 1px solid #000000; text-align: right;">Amount</th>
-          <th style="width: 10%; border-right: 1px solid #000000; text-align: center;">Rate</th>
-          <th style="width: 15%; border-right: 1px solid #000000; text-align: right;">Amount</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${gstRowsHtml}
-        <tr style="border-top: 1px solid #000000; font-weight: bold;">
-          <td style="border-right: 1px solid #000000; text-align: right; padding: 4px;">Total</td>
-          <td style="border-right: 1px solid #000000; text-align: right; padding: 4px 6px;">${totalTaxableValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-          <td style="border-right: 1px solid #000000;"></td>
-          <td style="border-right: 1px solid #000000; text-align: right; padding: 4px 6px;">${totalCgstAmount.toFixed(2)}</td>
-          <td style="border-right: 1px solid #000000;"></td>
-          <td style="border-right: 1px solid #000000; text-align: right; padding: 4px 6px;">${totalSgstAmount.toFixed(2)}</td>
-          <td style="text-align: right; padding: 4px 6px; font-weight: bold;">${totalGstAmount.toFixed(2)}</td>
-        </tr>
-      </tbody>
-    </table>
+    <!-- Bottom Sections pinned to bottom of A4 sheet -->
+    <div style="flex-shrink: 0;">
+      <!-- 4. Amount Chargeable (in words) -->
+      <div style="border-top: 1px solid #000000; padding: 6px 10px; border-bottom: 1px solid #000000;">
+        <div style="font-size: 10px; color: #444444;">Amount Chargeable (in words)</div>
+        <div style="font-size: 12.5px; font-weight: bold; margin-top: 2px;">${numberToWords(roundedTotalNum)}</div>
+      </div>
 
-    <!-- Tax Amount in words -->
-    <div style="padding: 4px 10px; font-size: 11px; border-bottom: 1px solid #000000;">
-      <span style="color: #444444;">Tax Amount (in words) : </span>
-      <strong style="text-transform: capitalize;">${numberToWords(totalGstAmount)}</strong>
-    </div>
+      <!-- 5. Tax Breakdown Table -->
+      <table class="gst-table">
+        <thead>
+          <tr style="border-bottom: 1px solid #000000;">
+            <th rowspan="2" style="width: 15%; border-right: 1px solid #000000; text-align: center;">HSN/SAC</th>
+            <th rowspan="2" style="width: 15%; border-right: 1px solid #000000; text-align: right;">Taxable<br/>Value</th>
+            <th colspan="2" style="width: 25%; border-right: 1px solid #000000; text-align: center; border-bottom: 1px solid #000000;">CGST</th>
+            <th colspan="2" style="width: 25%; border-right: 1px solid #000000; text-align: center; border-bottom: 1px solid #000000;">SGST/UTGST</th>
+            <th rowspan="2" style="width: 20%; text-align: right;">Total<br/>Tax Amount</th>
+          </tr>
+          <tr style="border-bottom: 1px solid #000000;">
+            <th style="width: 10%; border-right: 1px solid #000000; text-align: center;">Rate</th>
+            <th style="width: 15%; border-right: 1px solid #000000; text-align: right;">Amount</th>
+            <th style="width: 10%; border-right: 1px solid #000000; text-align: center;">Rate</th>
+            <th style="width: 15%; border-right: 1px solid #000000; text-align: right;">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${gstRowsHtml}
+          <tr style="border-top: 1px solid #000000; font-weight: bold;">
+            <td style="border-right: 1px solid #000000; text-align: right; padding: 4px;">Total</td>
+            <td style="border-right: 1px solid #000000; text-align: right; padding: 4px 6px;">${totalTaxableValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+            <td style="border-right: 1px solid #000000;"></td>
+            <td style="border-right: 1px solid #000000; text-align: right; padding: 4px 6px;">${totalCgstAmount.toFixed(2)}</td>
+            <td style="border-right: 1px solid #000000;"></td>
+            <td style="border-right: 1px solid #000000; text-align: right; padding: 4px 6px;">${totalSgstAmount.toFixed(2)}</td>
+            <td style="text-align: right; padding: 4px 6px; font-weight: bold;">${totalGstAmount.toFixed(2)}</td>
+          </tr>
+        </tbody>
+      </table>
 
-    <!-- 6. Declaration & Signatures (NO BANK DETAILS per user request!) -->
-    <div style="display: flex; min-height: 90px;">
-      <div style="width: 55%; border-right: 1px solid #000000; padding: 8px 10px;">
-        <div style="font-weight: bold; font-size: 11px; text-decoration: underline; margin-bottom: 4px;">Declaration</div>
-        <div style="font-size: 10.5px; color: #222222; line-height: 1.35;">
-          We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
+      <!-- Tax Amount in words -->
+      <div style="padding: 4px 10px; font-size: 11px; border-bottom: 1px solid #000000;">
+        <span style="color: #444444;">Tax Amount (in words) : </span>
+        <strong style="text-transform: capitalize;">${numberToWords(totalGstAmount)}</strong>
+      </div>
+
+      <!-- 6. Declaration & Signatures (NO BANK DETAILS per user request!) -->
+      <div style="display: flex; min-height: 90px;">
+        <div style="width: 55%; border-right: 1px solid #000000; padding: 8px 10px;">
+          <div style="font-weight: bold; font-size: 11px; text-decoration: underline; margin-bottom: 4px;">Declaration</div>
+          <div style="font-size: 10.5px; color: #222222; line-height: 1.35;">
+            We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.
+          </div>
+        </div>
+        <div style="width: 45%; padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; text-align: right;">
+          <div style="font-weight: bold; font-size: 11px;">for ${fromCompanyName}</div>
+          <div style="height: 40px;"></div>
+          <div style="font-weight: bold; font-size: 11px;">Authorised Signatory</div>
         </div>
       </div>
-      <div style="width: 45%; padding: 8px 10px; display: flex; flex-direction: column; justify-content: space-between; text-align: right;">
-        <div style="font-weight: bold; font-size: 11px;">for ${fromCompanyName}</div>
-        <div style="height: 40px;"></div>
-        <div style="font-weight: bold; font-size: 11px;">Authorised Signatory</div>
-      </div>
-    </div>
 
-    <!-- 7. Bottom Disclaimer -->
-    <div style="border-top: 1px solid #000000; text-align: center; padding: 3px; font-size: 10px; color: #555555;">
-      This is a Computer Generated Invoice
+      <!-- 7. Bottom Disclaimer -->
+      <div style="border-top: 1px solid #000000; text-align: center; padding: 3px; font-size: 10px; color: #555555;">
+        This is a Computer Generated Invoice
+      </div>
     </div>
   </div>
 </body>
@@ -1142,17 +1199,23 @@ export const generateLedgerStatementHtml = (
       const cred = parseFloat(String(entry.credit || '0').replace(/,/g, '')) || 0;
       const isEven = localIdx % 2 === 1;
 
-      const desc = entry.billNo ? `Bill #${entry.billNo}` : entry.type || 'PAYMENT / RECEIPT';
+      const isCreditEntry = entry.type === 'CREDIT' || entry.type === 'PAYMENT' || entry.type === 'ADVANCE' || cred > 0;
+      const paymentTypeDisplay = isCreditEntry ? (entry.paymentType || entry.paymentMode || '-') : '-';
+      const transferToDisplay = isCreditEntry
+        ? (entry.transferredTo || (entry.companyName && entry.companyName !== 'General' && entry.companyName !== '-' ? entry.companyName : '-'))
+        : '-';
 
       return `
         <tr class="data-row" style="background-color: ${isEven ? '#F8FAFC' : '#FFFFFF'};">
-          <td class="text-center" style="width:30px;">${globalIdx + 1}</td>
-          <td class="text-center" style="width:75px; color:#334155;">${entry.date || '-'}</td>
-          <td style="font-weight:700; color:#0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px;">${desc}</td>
-          <td style="color:#475569; font-size:9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 155px;">${entry.companyName || '-'}</td>
-          <td class="text-right" style="width:105px; color:#1E293B; font-weight:700;">${deb > 0 ? `₹ ${deb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
-          <td class="text-right" style="width:105px; color:#16A34A; font-weight:700;">${cred > 0 ? `₹ ${cred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
-          <td class="text-right" style="width:110px; font-weight:800; color:#0B4DB7;">₹ ${entry.balance || '0.00'}</td>
+          <td class="text-center" style="width:28px;">${globalIdx + 1}</td>
+          <td class="text-center" style="width:65px; color:#334155;">${entry.date || '-'}</td>
+          <td style="font-weight:700; color:#0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px;">${entry.customerName || '-'}</td>
+          <td style="color:#475569; font-size:9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px;">${entry.address || '-'}</td>
+          <td class="text-center" style="width:75px; color:#334155; font-weight:600;">${paymentTypeDisplay}</td>
+          <td style="color:#334155; font-size:9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100px;">${transferToDisplay}</td>
+          <td class="text-right" style="width:80px; color:#DC2626; font-weight:700;">${deb > 0 ? `₹ ${deb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
+          <td class="text-right" style="width:80px; color:#16A34A; font-weight:700;">${cred > 0 ? `₹ ${cred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
+          <td class="text-right" style="width:85px; font-weight:800; color:#0B4DB7;">₹ ${entry.balance || '0.00'}</td>
         </tr>
       `;
     }).join('');
@@ -1214,22 +1277,24 @@ export const generateLedgerStatementHtml = (
         <table class="data-table">
           <thead>
             <tr>
-              <th class="text-center" style="width:30px;">#</th>
-              <th class="text-center" style="width:75px;">Date</th>
-              <th style="width:150px;">Particulars / Description</th>
-              <th style="width:155px;">Company Name</th>
-              <th class="text-right" style="width:105px;">Debit (Dr)</th>
-              <th class="text-right" style="width:105px;">Credit (Cr)</th>
-              <th class="text-right" style="width:110px;">Balance (₹)</th>
+              <th class="text-center" style="width:28px;">#</th>
+              <th class="text-center" style="width:65px;">Date</th>
+              <th style="width:110px;">Customer Name</th>
+              <th style="width:110px;">Address</th>
+              <th class="text-center" style="width:75px;">Payment Type</th>
+              <th style="width:100px;">Transfer To</th>
+              <th class="text-right" style="width:80px;">Debit (Dr)</th>
+              <th class="text-right" style="width:80px;">Credit (Cr)</th>
+              <th class="text-right" style="width:85px;">Balance (₹)</th>
             </tr>
           </thead>
           <tbody>
-            ${pageRowsHtml || '<tr><td colspan="7" class="text-center" style="padding:18px; color:#64748B;">No transaction entries found for the selected period.</td></tr>'}
+            ${pageRowsHtml || '<tr><td colspan="9" class="text-center" style="padding:18px; color:#64748B;">No transaction entries found for the selected period.</td></tr>'}
           </tbody>
           <tfoot>
             <!-- Page Total Row (Bottom of EVERY page) -->
             <tr class="page-total-row">
-              <td colspan="4" class="text-right" style="padding-right:8px;">PAGE ${pageIdx + 1} TOTAL (${pageEntries.length} Records):</td>
+              <td colspan="6" class="text-right" style="padding-right:8px;">PAGE ${pageIdx + 1} TOTAL (${pageEntries.length} Records):</td>
               <td class="text-right">₹ ${pageDeb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
               <td class="text-right">₹ ${pageCred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
               <td class="text-right">
@@ -1242,7 +1307,7 @@ export const generateLedgerStatementHtml = (
               isFinalPage
                 ? `
             <tr class="grand-total-row">
-              <td colspan="4" class="text-right" style="padding-right:8px;">OVERALL GRAND TOTALS (${ledgerEntries.length} Records):</td>
+              <td colspan="6" class="text-right" style="padding-right:8px;">OVERALL GRAND TOTALS (${ledgerEntries.length} Records):</td>
               <td class="text-right">₹ ${totalDeb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
               <td class="text-right">₹ ${totalCred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
               <td class="text-right">
