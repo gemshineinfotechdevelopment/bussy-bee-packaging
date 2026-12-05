@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { Particular } from '../models/Particular';
+import { Customer } from '../models/Customer';
 import { AccountLedger } from '../models/AccountLedger';
 import { escapeRegex, recalculateCustomerBalance, getParticularNetTotal, parseDateToTimestamp } from '../utils/ledgerUtils';
 import { isCloudinaryConfigured, uploadToCloudinary, deleteFromCloudinary } from '../config/cloudinary';
@@ -188,6 +189,7 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
     const oldCustomerName = existing.customerName;
 
     const {
+      customerId,
       customerName,
       customerAddress,
       customerPhone,
@@ -304,6 +306,79 @@ export const updateParticular = async (req: Request, res: Response, next: NextFu
     }
     await recalculateCustomerBalance(updatedParticular.customerName);
 
+    // Sync edited customer details back to Customer master record and sibling bills/ledger entries
+    const newCustName = (updatedParticular.customerName || oldCustomerName || '').trim();
+    if (newCustName) {
+      let targetCustomer = customerId ? await Customer.findById(customerId) : null;
+      if (!targetCustomer && oldCustomerName) {
+        targetCustomer = await Customer.findOne({
+          name: { $regex: new RegExp(`^${escapeRegex(oldCustomerName.trim())}$`, 'i') },
+        });
+      }
+      if (!targetCustomer) {
+        targetCustomer = await Customer.findOne({
+          name: { $regex: new RegExp(`^${escapeRegex(newCustName)}$`, 'i') },
+        });
+      }
+
+      if (targetCustomer) {
+        const custUpdates: any = {};
+        if (newCustName && newCustName !== 'General') {
+          custUpdates.name = newCustName;
+          custUpdates.avatarLetter = newCustName.charAt(0).toUpperCase();
+        }
+        if (customerPhone !== undefined && String(customerPhone).trim() !== '') {
+          custUpdates.mobile = String(customerPhone).trim();
+        }
+        if (customerAddress !== undefined) {
+          custUpdates.address = String(customerAddress).trim();
+        }
+        if (customerState !== undefined && String(customerState).trim() !== '') {
+          custUpdates.state = String(customerState).trim();
+        }
+        if (customerGst !== undefined && String(customerGst).trim() !== '') {
+          custUpdates.gst = String(customerGst).trim();
+        }
+        if (customerAadhar !== undefined && String(customerAadhar).trim() !== '') {
+          custUpdates.aadhar = String(customerAadhar).trim();
+        }
+        if (customerPan !== undefined && String(customerPan).trim() !== '') {
+          custUpdates.pan = String(customerPan).trim();
+        }
+
+        if (Object.keys(custUpdates).length > 0) {
+          await Customer.findByIdAndUpdate(targetCustomer._id, custUpdates, { new: true });
+
+          const escapedOld = escapeRegex((oldCustomerName || newCustName).trim());
+          const escapedNew = escapeRegex(newCustName);
+          const customerFilter = {
+            $or: [
+              { customerName: { $regex: new RegExp(`^${escapedOld}$`, 'i') } },
+              { customerName: { $regex: new RegExp(`^${escapedNew}$`, 'i') } },
+            ],
+          };
+
+          await Particular.updateMany(
+            { ...customerFilter, _id: { $ne: updatedParticular._id } },
+            {
+              customerName: newCustName,
+              ...(custUpdates.mobile && { customerPhone: custUpdates.mobile }),
+              ...(custUpdates.address !== undefined && { customerAddress: custUpdates.address }),
+              ...(custUpdates.state && { customerState: custUpdates.state }),
+              ...(custUpdates.gst && { customerGst: custUpdates.gst }),
+              ...(custUpdates.aadhar && { customerAadhar: custUpdates.aadhar }),
+              ...(custUpdates.pan && { customerPan: custUpdates.pan }),
+            }
+          );
+
+          await AccountLedger.updateMany(customerFilter, {
+            customerName: newCustName,
+            ...(custUpdates.address !== undefined && { address: custUpdates.address }),
+          });
+        }
+      }
+    }
+
     res.status(200).json({
       success: true,
       data: updatedParticular,
@@ -362,7 +437,7 @@ export const deleteParticular = async (req: Request, res: Response, next: NextFu
   }
 };
 
-export const uploadParticularPdf = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const uploadParticularPdf = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
   try {
     const { id } = req.params;
     const { pdfData, pdfName } = req.body;
@@ -445,6 +520,37 @@ export const deleteParticularPdf = async (req: Request, res: Response, next: Nex
     await particular.save();
 
     res.status(200).json({ success: true, message: 'PDF deleted successfully', data: particular });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const downloadParticularPdf = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const particular = await Particular.findById(id);
+
+    if (!particular || !particular.pdfData) {
+      res.status(404).send('PDF not found for this bill.');
+      return;
+    }
+
+    const rawName = (particular.pdfName && particular.pdfName.trim()) || `Bill-${particular.billNo || id}.pdf`;
+    const fileName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
+
+    if (particular.pdfData.startsWith('http://') || particular.pdfData.startsWith('https://')) {
+      res.redirect(particular.pdfData);
+      return;
+    }
+
+    const base64Match = particular.pdfData.match(/^data:application\/pdf(?:;[^,]*)?;base64,(.+)$/i);
+    const rawBase64 = base64Match ? base64Match[1] : particular.pdfData;
+    const buffer = Buffer.from(rawBase64, 'base64');
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${fileName.replace(/"/g, '')}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    res.send(buffer);
   } catch (error) {
     next(error);
   }

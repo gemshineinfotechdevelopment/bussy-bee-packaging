@@ -187,7 +187,7 @@ export const createPerforma = async (req: Request, res: Response, next: NextFunc
       customerId,
       customerSnapshot,
       advanceAmount = 0,
-      paymentMode = 'Bank',
+      paymentMode: _paymentMode = 'Bank',
       products = [],
       date,
       notes = '',

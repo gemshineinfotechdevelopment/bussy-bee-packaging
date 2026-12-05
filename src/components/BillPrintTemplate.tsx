@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatStateName, numberToWords } from '../utils/billFormatters';
 
 export interface BillPrintProduct {
   particular: string;
@@ -51,76 +52,6 @@ interface BillPrintTemplateProps {
   onUpdateTraderInfo?: (info: { traderName: string; traderAddress: string; traderGst: string; traderPhone?: string }) => void;
 }
 
-/**
- * Converts a number to Indian Rupees in words
- */
-export function formatStateName(state?: string): string {
-  if (!state) return '-';
-  const clean = state
-    .replace(/,\s*Code\s*:\s*\d+/gi, '')
-    .replace(/Code\s*:\s*\d+/gi, '')
-    .trim();
-  return clean || '-';
-}
-
-export function numberToWords(amount: number): string {
-  if (!amount || isNaN(amount) || amount === 0) return 'INR Zero Rupees Only';
-
-  const singleDigits = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-  const twoDigits = ['Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-
-  function convertTwoDigits(n: number): string {
-    if (n === 0) return '';
-    if (n < 10) return singleDigits[n];
-    if (n < 20) return twoDigits[n - 10];
-    const unit = n % 10;
-    return tens[Math.floor(n / 10)] + (unit ? ' ' + singleDigits[unit] : '');
-  }
-
-  function convertThreeDigits(n: number): string {
-    const hundred = Math.floor(n / 100);
-    const rest = n % 100;
-    let res = '';
-    if (hundred) {
-      res += singleDigits[hundred] + ' Hundred';
-      if (rest) res += ' ';
-    }
-    if (rest) {
-      res += convertTwoDigits(rest);
-    }
-    return res;
-  }
-
-  const rounded = Math.round(amount * 100) / 100;
-  const rupees = Math.floor(rounded);
-  const paise = Math.round((rounded - rupees) * 100);
-
-  let crore = Math.floor(rupees / 10000000);
-  let rem = rupees % 10000000;
-  let lakh = Math.floor(rem / 100000);
-  rem = rem % 100000;
-  let thousand = Math.floor(rem / 1000);
-  rem = rem % 1000;
-  let hundredPart = rem;
-
-  let words = '';
-  if (crore) words += convertTwoDigits(crore) + ' Crore ';
-  if (lakh) words += convertTwoDigits(lakh) + ' Lakh ';
-  if (thousand) words += convertTwoDigits(thousand) + ' Thousand ';
-  if (hundredPart) words += convertThreeDigits(hundredPart) + ' ';
-
-  words = words.trim();
-  if (!words) words = 'Zero';
-
-  let result = 'INR ' + words + ' Rupees';
-  if (paise > 0) {
-    result += ' and ' + convertTwoDigits(paise) + ' Paise';
-  }
-  result += ' Only';
-  return result;
-}
-
 export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUpdateTraderInfo }) => {
   const [traderName, setTraderName] = React.useState<string>(() => {
     return bill.companyName && bill.companyName !== 'BUSSY BEE'
@@ -142,7 +73,10 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
     return bill.traderPhone || bill.companyPhone || localStorage.getItem('bussy_bee_company_phone') || '';
   });
 
-  React.useEffect(() => {
+  const billTraderKey = `${bill.billNo ?? ''}|${bill.traderName ?? ''}|${bill.companyName ?? ''}|${bill.traderAddress ?? ''}|${bill.companyAddress ?? ''}|${bill.traderGst ?? ''}|${bill.companyGst ?? ''}`;
+  const [prevBillTraderKey, setPrevBillTraderKey] = React.useState(billTraderKey);
+  if (billTraderKey !== prevBillTraderKey) {
+    setPrevBillTraderKey(billTraderKey);
     const savedName = localStorage.getItem('bussy_bee_company_name');
     const savedAddr = localStorage.getItem('bussy_bee_company_address');
     const savedGst = localStorage.getItem('bussy_bee_company_gst');
@@ -158,15 +92,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
     setTraderAddress(bill.traderAddress || bill.companyAddress || savedAddr || '352, Amman Kovil Patti Middle Street, Sivakasi - 626123');
     setTraderGst(bill.traderGst || bill.companyGst || savedGst || '33BUMPR9147N1ZQ');
     setTraderState(savedState || 'Tamil Nadu');
-  }, [
-    bill.billNo,
-    bill.traderAddress,
-    bill.traderGst,
-    bill.companyAddress,
-    bill.companyGst,
-    bill.companyName,
-    bill.traderName,
-  ]);
+  }
 
   const handleNameChange = (val: string) => {
     setTraderName(val);

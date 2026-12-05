@@ -72,7 +72,20 @@ export const CompaniesPage: FC<CompaniesPageProps> = ({ onAddCompany }) => {
   };
 
   useEffect(() => {
-    fetchCompanies();
+    let active = true;
+    void (async () => {
+      try {
+        const data = await CompaniesApi.getAll();
+        if (active) setCompanies(data || []);
+      } catch (err) {
+        console.error('Failed to fetch companies:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleOpenEdit = (company: Company) => {

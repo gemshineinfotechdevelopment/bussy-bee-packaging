@@ -8,6 +8,7 @@ import {
   deleteParticular,
   uploadParticularPdf,
   deleteParticularPdf,
+  downloadParticularPdf,
 } from '../controllers/particularController';
 
 const router = Router();
@@ -17,6 +18,7 @@ router.route('/').get(getParticulars).post(createParticular);
 
 // Specific named routes (placed before generic :id)
 router.route('/next-bill-no').get(getNextBillNo);
+router.route('/:id/bill.pdf').get(downloadParticularPdf);
 router.route('/:id/pdf').post(uploadParticularPdf).delete(deleteParticularPdf);
 
 // Generic ID routes

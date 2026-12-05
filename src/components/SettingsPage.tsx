@@ -21,7 +21,10 @@ import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSetting
 import WorkspacePremiumRoundedIcon from '@mui/icons-material/WorkspacePremiumRounded';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded';
-import { AuthApi, SettingsApi } from '../services/api';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
+import PhoneAndroidRoundedIcon from '@mui/icons-material/PhoneAndroidRounded';
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
+import { AuthApi, SettingsApi, WhatsAppApi } from '../services/api';
 
 interface SettingsPageProps {
   currentUser?: { username: string; role: string } | null;
@@ -63,6 +66,17 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
   // Permissions / Settings state
   const [isRateEnabledForAdmin, setIsRateEnabledForAdmin] = useState(true);
   const [settingsSaving, setSettingsSaving] = useState(false);
+
+  // WhatsApp Direct Connection state (Phone Pairing Code - No QR)
+  const [waStatus, setWaStatus] = useState<'disconnected' | 'connecting' | 'qr' | 'pairing' | 'connected'>('disconnected');
+  const [waPairingCode, setWaPairingCode] = useState<string | null>(null);
+  const [waPairInputPhone, setWaPairInputPhone] = useState<string>(
+    () => localStorage.getItem('bussy_bee_company_phone') || ''
+  );
+  const [waPhone, setWaPhone] = useState<string | null>(null);
+  const [waName, setWaName] = useState<string | null>(null);
+  const [waError, setWaError] = useState<string | null>(null);
+  const [waActionLoading, setWaActionLoading] = useState(false);
 
   // Toast notification state
   const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
@@ -117,6 +131,19 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
             localStorage.setItem('bussy_bee_company_phone', settings.companyPhone);
           }
         }
+
+        // Load WhatsApp connection status
+        const waRes = await WhatsAppApi.getStatus().catch(() => null);
+        if (waRes) {
+          setWaStatus(waRes.status);
+          setWaPairingCode(waRes.pairingCode);
+          setWaPhone(waRes.connectedPhone);
+          setWaName(waRes.connectedName);
+          setWaError(waRes.lastError);
+          if (waRes.pairingPhone) {
+            setWaPairInputPhone(waRes.pairingPhone);
+          }
+        }
       } catch (err) {
         console.error('Failed to load settings data:', err);
       } finally {
@@ -126,6 +153,73 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
 
     fetchData();
   }, []);
+
+  // Poll WhatsApp status while waiting for Phone Pairing confirmation
+  useEffect(() => {
+    if (waStatus !== 'connecting' && waStatus !== 'pairing' && waStatus !== 'qr') return;
+    let active = true;
+    const timer = setInterval(async () => {
+      try {
+        const res = await WhatsAppApi.getStatus();
+        if (!active || !res) return;
+        setWaStatus(res.status);
+        setWaPairingCode(res.pairingCode);
+        setWaPhone(res.connectedPhone);
+        setWaName(res.connectedName);
+        setWaError(res.lastError);
+        if (res.status === 'connected') {
+          showToast(`WhatsApp connected (${res.connectedPhone || 'Linked'})! Direct Bill Text + PDF sending enabled.`);
+        }
+      } catch {}
+    }, 2500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [waStatus]);
+
+  const handlePairWithPhone = async () => {
+    const digits = waPairInputPhone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      showToast('Please enter a valid 10-digit shop WhatsApp number.', 'error');
+      return;
+    }
+
+    try {
+      setWaActionLoading(true);
+      setWaError(null);
+      const res = await WhatsAppApi.pair(waPairInputPhone);
+      setWaStatus(res.status);
+      setWaPairingCode(res.pairingCode);
+      setWaPhone(res.connectedPhone);
+      setWaName(res.connectedName);
+      setWaError(res.lastError);
+      if (res.pairingCode) {
+        showToast('8-digit pairing code generated! Enter it in WhatsApp Linked Devices.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to request WhatsApp pairing code', 'error');
+    } finally {
+      setWaActionLoading(false);
+    }
+  };
+
+  const handleDisconnectWhatsApp = async () => {
+    try {
+      setWaActionLoading(true);
+      const res = await WhatsAppApi.disconnect();
+      setWaStatus(res.status);
+      setWaPairingCode(null);
+      setWaPhone(null);
+      setWaName(null);
+      setWaError(null);
+      showToast('WhatsApp disconnected');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to disconnect WhatsApp', 'error');
+    } finally {
+      setWaActionLoading(false);
+    }
+  };
 
   // Handle Save Company Details
   const handleSaveCompany = async (e: FormEvent) => {
@@ -832,6 +926,217 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
               }
             />
           </Box>
+        </Paper>
+
+        {/* Card 4: WhatsApp Direct Auto-Send (Text + PDF) */}
+        <Paper
+          elevation={0}
+          sx={{
+            p: { xs: 2.5, sm: 3 },
+            backgroundColor: '#FFFFFF',
+            borderRadius: '12px',
+            border: '1px solid #E2E8F0',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1.5, mb: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+              <Box
+                sx={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: '8px',
+                  backgroundColor: '#DCFCE7',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#16A34A',
+                }}
+              >
+                <WhatsAppIcon sx={{ fontSize: 22 }} />
+              </Box>
+              <Box>
+                <Typography sx={{ fontSize: '16px', fontWeight: 700, color: '#0F172A' }}>
+                  WhatsApp Auto-Send (Direct Text + Bill PDF)
+                </Typography>
+                <Typography sx={{ fontSize: '12px', color: '#64748B' }}>
+                  Link your shop WhatsApp number once with an 8-digit pairing code (No QR needed) to automatically send Bill Text + PDF directly to customers.
+                </Typography>
+              </Box>
+            </Box>
+
+            <Chip
+              label={
+                waStatus === 'connected'
+                  ? `Connected${waPhone ? ` (+${waPhone})` : ''}`
+                  : waStatus === 'pairing'
+                    ? 'Enter Pairing Code'
+                    : waStatus === 'connecting'
+                      ? 'Connecting...'
+                      : 'Disconnected'
+              }
+              size="small"
+              sx={{
+                fontWeight: 700,
+                fontSize: '11.5px',
+                backgroundColor:
+                  waStatus === 'connected'
+                    ? '#DCFCE7'
+                    : waStatus === 'pairing' || waStatus === 'connecting'
+                      ? '#FEF3C7'
+                      : '#F1F5F9',
+                color:
+                  waStatus === 'connected'
+                    ? '#15803D'
+                    : waStatus === 'pairing' || waStatus === 'connecting'
+                      ? '#B45309'
+                      : '#475569',
+              }}
+            />
+          </Box>
+
+          <Divider sx={{ mb: 2.5 }} />
+
+          {waError && (
+            <Alert severity="warning" sx={{ mb: 2, fontSize: '12.5px', fontWeight: 600 }}>
+              {waError}
+            </Alert>
+          )}
+
+          {waStatus === 'connected' ? (
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 2,
+                p: 2,
+                borderRadius: '8px',
+                backgroundColor: '#F0FDF4',
+                border: '1px solid #BBF7D0',
+              }}
+            >
+              <Box>
+                <Typography sx={{ fontSize: '14px', fontWeight: 700, color: '#166534' }}>
+                  WhatsApp Active: {waName || 'Linked Account'} ({waPhone ? `+${waPhone}` : 'Connected'})
+                </Typography>
+                <Typography sx={{ fontSize: '12.5px', color: '#15803D', mt: 0.3 }}>
+                  Clicking the WhatsApp icon on any bill will now immediately send both the text message and A4 Bill PDF directly to the customer.
+                </Typography>
+              </Box>
+              <Button
+                variant="outlined"
+                color="error"
+                size="small"
+                onClick={handleDisconnectWhatsApp}
+                disabled={waActionLoading}
+                sx={{ fontWeight: 700, textTransform: 'none', borderRadius: '6px' }}
+              >
+                {waActionLoading ? 'Disconnecting...' : 'Disconnect WhatsApp'}
+              </Button>
+            </Box>
+          ) : (
+            <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: 'flex-start', gap: 3 }}>
+              <Box sx={{ flex: 1, width: '100%' }}>
+                <Typography sx={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A', mb: 0.8 }}>
+                  Link Using Phone Number (No QR Required):
+                </Typography>
+                <Typography sx={{ fontSize: '12.5px', color: '#475569', lineHeight: 1.6, mb: 2 }}>
+                  1. Enter your shop WhatsApp number below and click <strong>&ldquo;Get 8-Digit Pairing Code&rdquo;</strong>.<br />
+                  2. Open WhatsApp on your phone &rarr; <strong>Linked Devices</strong> &rarr; <strong>Link a Device</strong> &rarr; tap <strong>&ldquo;Link with phone number instead&rdquo;</strong>.<br />
+                  3. Enter the 8-digit code shown here. Once linked, clicking WhatsApp on any bill auto-sends text + PDF!
+                </Typography>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
+                  <TextField
+                    size="small"
+                    value={waPairInputPhone}
+                    onChange={(e) => setWaPairInputPhone(e.target.value)}
+                    placeholder="Enter 10-digit WhatsApp number"
+                    sx={{ minWidth: { xs: '100%', sm: '240px' } }}
+                    slotProps={{
+                      input: {
+                        startAdornment: (
+                          <InputAdornment position="start">
+                            <PhoneAndroidRoundedIcon sx={{ fontSize: 18, color: '#64748B' }} />
+                          </InputAdornment>
+                        ),
+                        sx: { fontSize: '13.5px', fontWeight: 600, height: '40px', borderRadius: '8px' },
+                      },
+                    }}
+                  />
+                  <Button
+                    variant="contained"
+                    disableElevation
+                    onClick={handlePairWithPhone}
+                    disabled={waActionLoading || waStatus === 'connecting'}
+                    startIcon={<WhatsAppIcon sx={{ fontSize: 18 }} />}
+                    sx={{
+                      backgroundColor: '#16A34A',
+                      color: '#FFFFFF',
+                      fontWeight: 700,
+                      fontSize: '13px',
+                      textTransform: 'none',
+                      px: 2.5,
+                      height: '40px',
+                      borderRadius: '7px',
+                      '&:hover': { backgroundColor: '#15803D' },
+                    }}
+                  >
+                    {waActionLoading || waStatus === 'connecting'
+                      ? 'Generating Code...'
+                      : waPairingCode
+                        ? 'Get New Pairing Code'
+                        : 'Get 8-Digit Pairing Code'}
+                  </Button>
+                  {(waStatus === 'pairing' || waStatus === 'connecting') && (
+                    <Button
+                      variant="outlined"
+                      color="inherit"
+                      onClick={handleDisconnectWhatsApp}
+                      sx={{ fontWeight: 600, fontSize: '12.5px', textTransform: 'none', height: '40px', borderRadius: '7px' }}
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                </Box>
+              </Box>
+
+              {waStatus === 'pairing' && waPairingCode && (
+                <Box
+                  sx={{
+                    p: 2,
+                    minWidth: '240px',
+                    backgroundColor: '#F0FDF4',
+                    borderRadius: '10px',
+                    border: '2px solid #16A34A',
+                    textAlign: 'center',
+                    boxShadow: '0 4px 12px rgba(22, 163, 74, 0.12)',
+                  }}
+                >
+                  <Typography sx={{ fontSize: '11px', fontWeight: 700, color: '#15803D', textTransform: 'uppercase' }}>
+                    8-Digit Pairing Code
+                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.75, my: 0.75 }}>
+                    <Typography sx={{ fontSize: '24px', fontWeight: 800, color: '#0F172A', fontFamily: 'monospace', letterSpacing: '0.1em' }}>
+                      {waPairingCode.length === 8 ? `${waPairingCode.slice(0, 4)}-${waPairingCode.slice(4)}` : waPairingCode}
+                    </Typography>
+                    <IconButton
+                      size="small"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(waPairingCode).then(() => showToast('Pairing code copied!'));
+                      }}
+                    >
+                      <ContentCopyRoundedIcon sx={{ fontSize: 17, color: '#15803D' }} />
+                    </IconButton>
+                  </Box>
+                  <Typography sx={{ fontSize: '11px', fontWeight: 600, color: '#166534' }}>
+                    Enter in WhatsApp &rarr; Linked Devices
+                  </Typography>
+                </Box>
+              )}
+            </Box>
+          )}
         </Paper>
       </Box>
 

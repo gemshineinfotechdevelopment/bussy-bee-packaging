@@ -177,3 +177,30 @@ export const SettingsApi = {
 export const HealthApi = {
   check: () => request<{ status: string; message: string; timestamp: string }>('/health'),
 };
+
+export interface WhatsAppStatusResponse {
+  status: 'disconnected' | 'connecting' | 'qr' | 'pairing' | 'connected';
+  qrDataUrl: string | null;
+  pairingCode: string | null;
+  pairingPhone: string | null;
+  connectedPhone: string | null;
+  connectedName: string | null;
+  lastError: string | null;
+}
+
+// Direct WhatsApp Connection & Sending API (Baileys)
+export const WhatsAppApi = {
+  getStatus: () => request<WhatsAppStatusResponse>('/whatsapp/status'),
+  connect: () => request<WhatsAppStatusResponse>('/whatsapp/connect', { method: 'POST' }),
+  pair: (phone: string) =>
+    request<WhatsAppStatusResponse>('/whatsapp/pair', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    }),
+  disconnect: () => request<WhatsAppStatusResponse>('/whatsapp/disconnect', { method: 'POST' }),
+  send: (data: { phone: string; text: string; pdfBase64?: string; fileName?: string }) =>
+    request<{ sent: boolean; notConnected?: boolean; jid?: string; error?: string }>('/whatsapp/send', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+};

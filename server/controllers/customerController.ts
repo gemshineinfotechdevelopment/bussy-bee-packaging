@@ -182,7 +182,6 @@ export const getCustomers = async (_req: Request, res: Response, next: NextFunct
       const masterPerforma = performaMap.get(idKey) || performaMap.get(key) || null;
 
       const stats = statsMap.get(key) || { totalDebit: 0, totalCredit: 0, lastDate: '' };
-      const advStats = advanceMap.get(key) || { received: 0, used: 0 };
 
       const totalDebit = Number(stats.totalDebit.toFixed(2));
       const totalCredit = Number(stats.totalCredit.toFixed(2));
@@ -283,20 +282,65 @@ export const updateCustomer = async (req: Request, res: Response, next: NextFunc
       new: true,
       runValidators: true,
     });
-    if (customer && req.body.name && req.body.name.trim() !== oldName.trim()) {
-      const newName = req.body.name.trim();
+
+    if (customer) {
       const escapedOldName = escapeRegex(oldName.trim());
-      const { Particular } = await import('../models/Particular');
-      const { AccountLedger } = await import('../models/AccountLedger');
-      await Particular.updateMany(
-        { customerName: { $regex: new RegExp(`^${escapedOldName}$`, 'i') } },
-        { customerName: newName }
-      );
-      await AccountLedger.updateMany(
-        { customerName: { $regex: new RegExp(`^${escapedOldName}$`, 'i') } },
-        { customerName: newName }
+      const newName = (customer.name || oldName).trim();
+      const escapedNewName = escapeRegex(newName);
+      const nameFilter =
+        newName.toLowerCase() !== oldName.trim().toLowerCase()
+          ? {
+              $or: [
+                { customerName: { $regex: new RegExp(`^${escapedOldName}$`, 'i') } },
+                { customerName: { $regex: new RegExp(`^${escapedNewName}$`, 'i') } },
+              ],
+            }
+          : { customerName: { $regex: new RegExp(`^${escapedOldName}$`, 'i') } };
+
+      const validStr = (v?: string) => (v && v.trim() && v.trim().toUpperCase() !== 'N/A' ? v.trim() : '');
+      const syncedPhone = validStr(customer.mobile);
+      const syncedGst = validStr(customer.gst) || validStr(customer.aadhar) || validStr(customer.pan);
+      const syncedAddr = customer.address ? customer.address.trim() : '';
+      const syncedState = customer.state ? customer.state.trim() : '';
+      const syncedAadhar = validStr(customer.aadhar);
+      const syncedPan = validStr(customer.pan);
+
+      const particularUpdatePayload: any = {
+        customerName: newName,
+        ...(syncedAddr !== '' && { customerAddress: syncedAddr }),
+        ...(syncedPhone !== '' && { customerPhone: syncedPhone }),
+        ...(syncedState !== '' && { customerState: syncedState }),
+        ...(syncedGst !== '' && { customerGst: syncedGst }),
+        ...(syncedAadhar !== '' && { customerAadhar: syncedAadhar }),
+        ...(syncedPan !== '' && { customerPan: syncedPan }),
+      };
+
+      await Particular.updateMany(nameFilter, particularUpdatePayload);
+
+      const ledgerUpdatePayload: any = {
+        customerName: newName,
+        ...(syncedAddr !== '' && { address: syncedAddr }),
+      };
+      await AccountLedger.updateMany(nameFilter, ledgerUpdatePayload);
+
+      await Performa.updateMany(
+        {
+          $or: [
+            { customerId: customer._id },
+            { 'customerSnapshot.name': { $regex: new RegExp(`^${escapedOldName}$`, 'i') } },
+          ],
+        },
+        {
+          $set: {
+            'customerSnapshot.name': newName,
+            ...(syncedAddr !== '' && { 'customerSnapshot.address': syncedAddr }),
+            ...(syncedPhone !== '' && { 'customerSnapshot.mobile': syncedPhone }),
+            ...(syncedGst !== '' && { 'customerSnapshot.gst': syncedGst }),
+          },
+        }
       );
     }
+
     res.status(200).json({ success: true, data: customer });
   } catch (error) {
     next(error);

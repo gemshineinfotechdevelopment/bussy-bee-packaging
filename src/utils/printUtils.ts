@@ -1,5 +1,5 @@
 import type { BillPrintData } from '../components/BillPrintTemplate';
-import { numberToWords, formatStateName } from '../components/BillPrintTemplate';
+import { numberToWords, formatStateName } from './billFormatters';
 
 /**
  * Robust date parser supporting DD-MM-YYYY, YYYY-MM-DD, DD/MM/YYYY, ISO, etc.
@@ -546,13 +546,13 @@ export const generateBillHtml = (bill: BillPrintData): string => {
         </colgroup>
         <thead>
           <tr>
-            <th style="border-right: 1px solid #000000; text-align: center;">Sl<br/>No.</th>
-            <th style="border-right: 1px solid #000000; text-align: left; padding-left: 8px;">Description of Goods</th>
-            <th style="border-right: 1px solid #000000; text-align: center;">HSN/SAC</th>
-            <th style="border-right: 1px solid #000000; text-align: right;">Quantity</th>
-            <th style="border-right: 1px solid #000000; text-align: right;">Rate</th>
-            <th style="border-right: 1px solid #000000; text-align: center;">per</th>
-            <th style="text-align: right; padding-right: 8px;">Amount</th>
+            <th style="width: 5%; border-right: 1px solid #000000; text-align: center;">Sl<br/>No.</th>
+            <th style="width: 42%; border-right: 1px solid #000000; text-align: left; padding-left: 8px;">Description of Goods</th>
+            <th style="width: 11%; border-right: 1px solid #000000; text-align: center;">HSN/SAC</th>
+            <th style="width: 14%; border-right: 1px solid #000000; text-align: right;">Quantity</th>
+            <th style="width: 10%; border-right: 1px solid #000000; text-align: right;">Rate</th>
+            <th style="width: 6%; border-right: 1px solid #000000; text-align: center;">per</th>
+            <th style="width: 12%; text-align: right; padding-right: 8px;">Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -583,12 +583,12 @@ export const generateBillHtml = (bill: BillPrintData): string => {
         </colgroup>
         <tfoot>
           <tr style="font-weight: bold;">
-            <td colspan="2" style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 6px 8px;">Total</td>
-            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
-            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 6px 6px; font-weight: bold; white-space: nowrap;">${totalQuantity} ${primaryUnit}</td>
-            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
-            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
-            <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; text-align: right; padding: 6px 8px; font-weight: bold; font-size: 12px; white-space: nowrap;">₹ ${formattedTotal}</td>
+            <td colspan="2" style="width: 47%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 6px 8px;">Total</td>
+            <td style="width: 11%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 14%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 6px 6px; font-weight: bold; white-space: nowrap;">${totalQuantity} ${primaryUnit}</td>
+            <td style="width: 10%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 6%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 12%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; text-align: right; padding: 6px 8px; font-weight: bold; font-size: 12px; white-space: nowrap;">₹ ${formattedTotal}</td>
           </tr>
           <tr>
             <td colspan="7" style="text-align: right; padding: 2px 8px; font-size: 10px; font-style: italic; color: #444444;">E. & O.E</td>

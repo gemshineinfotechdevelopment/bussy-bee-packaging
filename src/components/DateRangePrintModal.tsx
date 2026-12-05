@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, type FC } from 'react';
+import { useState, useMemo, type FC } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -55,13 +55,15 @@ export const DateRangePrintModal: FC<DateRangePrintModalProps> = ({
   };
 
   // Reset when dialog opens
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setActivePreset('ALL');
       setFromDate('');
       setToDate('');
     }
-  }, [open]);
+  }
 
   // Quick preset handlers
   const handleSelectPreset = (preset: string) => {

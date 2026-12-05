@@ -28,7 +28,9 @@ import accountRoutes from './routes/accountRoutes';
 import authRoutes from './routes/authRoutes';
 import performaRoutes from './routes/performaRoutes';
 import settingRoutes from './routes/settingRoutes';
+import whatsappRoutes from './routes/whatsappRoutes';
 import { seedDefaultAdmin } from './controllers/authController';
+import { whatsappManager } from './services/whatsappService';
 
 const app: Application = express();
 const PORT = process.env.PORT || 5035;
@@ -124,6 +126,7 @@ app.use('/api/particulars', particularRoutes);
 app.use('/api/accounts', accountRoutes);
 app.use('/api/performas', performaRoutes);
 app.use('/api/settings', settingRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 
 // Global Error Handler
 app.use(errorHandler);
@@ -135,6 +138,7 @@ app.listen(PORT, () => {
   console.log(` 🔗 Health check: http://localhost:${PORT}/api/health`);
   console.log(` 🌐 Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`=============================================`);
+  whatsappManager.initIfLinked();
 });
 
 export default app;

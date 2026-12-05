@@ -6,7 +6,31 @@ import {
   generateCustomerListPrintHtml,
 } from './printUtils';
 import type { BillPrintData } from '../components/BillPrintTemplate';
-import { numberToWords, formatStateName } from '../components/BillPrintTemplate';
+import { formatStateName } from './billFormatters';
+import { ParticularsApi, WhatsAppApi } from '../services/api';
+
+const blobToBase64DataUrl = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = (e) => reject(e);
+    reader.readAsDataURL(file);
+  });
+
+const triggerLocalPdfDownload = (pdfFile: File, cleanFileName: string) => {
+  try {
+    const blobUrl = URL.createObjectURL(pdfFile);
+    const downloadLink = document.createElement('a');
+    downloadLink.href = blobUrl;
+    downloadLink.download = cleanFileName;
+    document.body.appendChild(downloadLink);
+    downloadLink.click();
+    document.body.removeChild(downloadLink);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+  } catch (dErr) {
+    console.warn('[Direct PDF Download failed]:', dErr);
+  }
+};
 
 /**
  * Normalizes phone numbers for WhatsApp (adds 91 if 10-digit Indian number)
@@ -27,8 +51,11 @@ export const generatePdfBlobFromHtml = async (html: string, fileName: string): P
     try {
       const cleanFileName = fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`;
       const isLandscape = html.includes('size: A4 landscape') || html.includes('landscape');
-      const targetWidth = isLandscape ? 1123 : 794;
-      const targetHeight = isLandscape ? 794 : 1123;
+      const isBillEstimate = html.includes('class="bill-wrapper"');
+      // For A4 Estimate Bill with 1cm (10mm) margins all around, content width = 190mm (718px at 96dpi)
+      const targetWidth = isLandscape ? 1123 : (isBillEstimate ? 718 : 794);
+      const targetHeight = isLandscape ? 794 : (isBillEstimate ? 1036 : 1123);
+      const pdfMargin = isBillEstimate ? 10 : 0;
 
       const iframe = document.createElement('iframe');
       iframe.style.position = 'fixed';
@@ -64,9 +91,9 @@ export const generatePdfBlobFromHtml = async (html: string, fileName: string): P
       // Allow 400ms for browser layout engine to render tables, inline CSS, borders, and fonts
       setTimeout(async () => {
         try {
-          const target = doc.body;
+          const target = isBillEstimate ? (doc.querySelector('.bill-wrapper') as HTMLElement || doc.body) : doc.body;
           const opt = {
-            margin: 0,
+            margin: pdfMargin,
             filename: cleanFileName,
             image: { type: 'jpeg', quality: 0.98 },
             html2canvas: {
@@ -123,57 +150,80 @@ export const generatePdfBlobFromHtml = async (html: string, fileName: string): P
  * falls back to direct WhatsApp Web/App URL with pre-filled message
  * AND automatically downloads the exact same generated PDF file on Desktop browsers.
  */
+export interface ShareWhatsAppResult {
+  sentDirect: boolean;
+  notConnected?: boolean;
+  error?: string;
+}
+
 export const shareToWhatsApp = async (options: {
   title: string;
   text: string;
   fileName: string;
   html?: string;
   phone?: string;
-}) => {
-  const { title, text, fileName, html, phone } = options;
+  billId?: string;
+}): Promise<ShareWhatsAppResult> => {
+  const { title, text, fileName, html, phone, billId } = options;
   const cleanFileName = fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`;
   const cleanPhone = normalizeWhatsAppPhone(phone);
 
-  // 1. If a specific customer phone number is provided, IMMEDIATELY open direct WhatsApp chat to that customer!
-  // Opening immediately avoids modern browser popup blockers which drop window.open after async await delays.
-  if (cleanPhone) {
-    const encodedText = encodeURIComponent(text);
-    const waUrl = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedText}`;
-    
-    // Open WhatsApp immediately inside the user click context
-    const waWin = window.open(waUrl, '_blank');
-    if (!waWin || waWin.closed || typeof waWin.closed === 'undefined') {
-      // Direct navigation fallback if popup was blocked
-      window.location.href = waUrl;
-    }
-
-    // Generate and download exact PDF copy in the background
-    if (html) {
-      generatePdfBlobFromHtml(html, cleanFileName)
-        .then((pdfFile) => {
-          if (pdfFile) {
-            try {
-              const blobUrl = URL.createObjectURL(pdfFile);
-              const downloadLink = document.createElement('a');
-              downloadLink.href = blobUrl;
-              downloadLink.download = cleanFileName;
-              document.body.appendChild(downloadLink);
-              downloadLink.click();
-              document.body.removeChild(downloadLink);
-              setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-            } catch (dErr) {
-              console.warn('[Direct PDF Download fallback failed]:', dErr);
-            }
-          }
-        })
-        .catch((err) => console.warn('[Background PDF Gen error]:', err));
-    }
-    return;
-  }
-
   let pdfFile: File | null = null;
+  let base64DataUrl = '';
   if (html) {
     pdfFile = await generatePdfBlobFromHtml(html, cleanFileName);
+    if (pdfFile) {
+      try {
+        base64DataUrl = await blobToBase64DataUrl(pdfFile);
+      } catch (b64Err) {
+        console.warn('[PDF base64 conversion warning]:', b64Err);
+      }
+    }
+  }
+
+  // 1. If a specific customer phone number is provided:
+  // Always deliver directly via linked WhatsApp session (short bill text + attached PDF file)
+  // NEVER fall back to downloading the PDF onto the PC or opening wa.me text-only links
+  if (cleanPhone) {
+    if (html && !base64DataUrl) {
+      return { sentDirect: false, error: 'Failed to generate bill PDF file. Please try again.' };
+    }
+
+    try {
+      const directRes = await WhatsAppApi.send({
+        phone: cleanPhone,
+        text,
+        pdfBase64: base64DataUrl || undefined,
+        fileName: cleanFileName,
+      });
+
+      if (directRes?.sent) {
+        // Also persist PDF in Particular record if billId exists
+        if (billId && base64DataUrl) {
+          ParticularsApi.uploadPdf(billId, base64DataUrl, cleanFileName).catch(() => {});
+        }
+        return { sentDirect: true };
+      }
+
+      if (directRes?.notConnected) {
+        return {
+          sentDirect: false,
+          notConnected: true,
+          error: directRes.error || 'WhatsApp is not linked yet. Please scan QR to send PDF.',
+        };
+      }
+
+      return {
+        sentDirect: false,
+        error: directRes?.error || 'Failed to send PDF to WhatsApp.',
+      };
+    } catch (directErr: any) {
+      console.error('[WhatsApp Direct Send Error]:', directErr);
+      return {
+        sentDirect: false,
+        error: directErr?.message || 'WhatsApp server request failed. Check that the backend server is running.',
+      };
+    }
   }
 
   // 2. Try Native Web Share API if device/browser supports file sharing and NO phone is targeted
@@ -184,36 +234,26 @@ export const shareToWhatsApp = async (options: {
         title,
         text,
       });
-      return;
+      return { sentDirect: true };
     } catch (err: any) {
       if (err.name !== 'AbortError') {
         console.warn('[WebShare API failed, falling back to WhatsApp URL]:', err);
       } else {
-        return; // User cancelled share sheet
+        return { sentDirect: false };
       }
     }
   }
 
   // 3. Direct PDF Download fallback for Desktop browsers:
   if (pdfFile) {
-    try {
-      const blobUrl = URL.createObjectURL(pdfFile);
-      const downloadLink = document.createElement('a');
-      downloadLink.href = blobUrl;
-      downloadLink.download = cleanFileName;
-      document.body.appendChild(downloadLink);
-      downloadLink.click();
-      document.body.removeChild(downloadLink);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-    } catch (dErr) {
-      console.warn('[Direct PDF Download fallback failed]:', dErr);
-    }
+    triggerLocalPdfDownload(pdfFile, cleanFileName);
   }
 
   // 4. General WhatsApp URL fallback
   const encodedText = encodeURIComponent(text);
   const waUrl = `https://api.whatsapp.com/send?text=${encodedText}`;
   window.open(waUrl, '_blank');
+  return { sentDirect: false };
 };
 
 /**
@@ -289,9 +329,8 @@ export const shareBillOnWhatsApp = async (bill: BillPrintData, phone?: string) =
 
   const custPhone = targetPhone || bill.customerMobile || bill.customerPhone || bill.phone || '';
   const custAddr = bill.customerAddress && bill.customerAddress.trim() ? bill.customerAddress.trim() : '';
-  const custGst = bill.customerGst && bill.customerGst.trim() ? bill.customerGst.trim() : '';
 
-  // 6. Formatted Product Items matching the printed bill columns: # | Particular | HSN | Counts | Rate | Unit | Amount
+  // 6. Short, crisp Product Items list (sent above the full A4 PDF attachment)
   const itemsText = (bill.products || []).length > 0
     ? (bill.products || [])
         .map((p, i) => {
@@ -299,41 +338,42 @@ export const shareBillOnWhatsApp = async (bill: BillPrintData, phone?: string) =
           const rateVal = parseFloat(String(p.rate).replace(/,/g, '')) || 0;
           const amtVal = parseFloat(String(p.amount).replace(/,/g, '')) || 0;
           const unitStr = p.pktUnit && p.pktUnit !== '-' ? p.pktUnit : 'nos';
-          const hsnStr = p.hsn && p.hsn.trim() !== '' ? ` | HSN: ${p.hsn.trim()}` : '';
-          return `${i + 1}. *${p.particular}*\n   Counts: ${qty}${hsnStr} | Rate: ₹${rateVal.toFixed(2)} | Unit: ${unitStr} | Amount: *₹${amtVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}*`;
+          return `${i + 1}. *${p.particular}* - ${qty} ${unitStr} @ ₹${rateVal.toFixed(2)} = *₹${amtVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}*`;
         })
-        .join('\n\n')
+        .join('\n')
     : '-';
 
-  // 7. Full structured message matching BillPrintTemplate layout
+  // 7. Short structured summary sent together with the PDF attachment
   const compHeader = (bill.companyName && bill.companyName !== 'BUSSY BEE' ? bill.companyName : (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_name') : null) || 'SRI SHANMUGA TRADERS').toUpperCase();
-  const text = `*${compHeader} - ESTIMATE* 🧾
-========================================
-*Bill No:* #${bill.billNo || '-'}
-*Date:* ${bill.date || '-'}
-*Total Quantity:* ${totalQuantity} ${primaryUnit}
-${bill.caseCount && bill.caseCount !== '-' ? `*Bundles Qty:* ${bill.caseCount}\n` : ''}${custPhone ? `*Phone:* ${custPhone}\n` : ''}========================================
-*BUYER (BILL TO):*
-*Name:* ${bill.customerName || '-'}
-${custAddr ? `*Address:* ${custAddr}\n` : ''}${custGst && custGst !== '-' ? `*GSTIN / UIN:* ${custGst}\n` : ''}*State Name:* ${formatStateName(bill.customerState)}
-${(bill as any).lrNo && (bill as any).lrNo !== '-' ? `*LR No:* ${(bill as any).lrNo}\n` : ''}${bill.transport && bill.transport !== '-' ? `*Transport:* ${bill.transport}\n` : ''}========================================
-*ITEMS:*
+  const stateLabel = formatStateName(bill.customerState);
+  const text = `*${compHeader} - ESTIMATE (#${bill.billNo || '-'})*
+Date: ${bill.date || '-'}
+Customer: *${bill.customerName || '-'}*${custAddr ? ` (${custAddr})` : ''}${stateLabel && stateLabel !== '-' ? `\nState: ${stateLabel}` : ''}${bill.transport && bill.transport !== '-' ? `\nTransport: ${bill.transport}` : ''}${(bill as any).lrNo && (bill as any).lrNo !== '-' ? ` | LR: ${(bill as any).lrNo}` : ''}
+----------------------------------------
+*ITEMS (${totalQuantity} ${primaryUnit}):*
 ${itemsText}
-========================================
-*Subtotal / Particular Amount:* ₹${subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-${discountAmt > 0 ? `*${discountLabel}:* -₹${discountAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${packingAmt > 0 ? `*${packingLabel}:* +₹${packingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${taxAmt > 0 ? `*Tax Amount:* +₹${taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${Math.abs(roundOffDiff) > 0.001 ? `*Round Off:* ${roundOffDiff >= 0 ? `+₹${roundOffDiff.toFixed(2)}` : `-₹${Math.abs(roundOffDiff).toFixed(2)}`}\n` : ''}*GRAND TOTAL:* ₹${formattedTotal}
-*Amount in Words:* ${numberToWords(roundedTotalNum)}
-========================================
-_Thank you for your business!_
+----------------------------------------
+Subtotal: ₹${subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+${discountAmt > 0 ? `${discountLabel}: -₹${discountAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${packingAmt > 0 ? `${packingLabel}: +₹${packingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${taxAmt > 0 ? `GST: +₹${taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${Math.abs(roundOffDiff) > 0.001 ? `Round Off: ${roundOffDiff >= 0 ? `+₹${roundOffDiff.toFixed(2)}` : `-₹${Math.abs(roundOffDiff).toFixed(2)}`}\n` : ''}*NET TOTAL: ₹${formattedTotal}*
+----------------------------------------
+_Please find the detailed Estimate Bill PDF attached below._
 *${compHeader}*`;
 
+  if (!normalizeWhatsAppPhone(custPhone)) {
+    return {
+      sentDirect: false,
+      error: `Customer mobile number is missing for ${bill.customerName || 'this bill'}. Please add a valid mobile number first.`,
+    };
+  }
+
   const html = generateBillHtml(bill);
-  await shareToWhatsApp({
+  return await shareToWhatsApp({
     title: `Bill #${bill.billNo} - ${bill.customerName}`,
     text,
     fileName: `Bill-${bill.billNo}-${(bill.customerName || 'Customer').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`,
     html,
-    phone: targetPhone,
+    phone: custPhone,
+    billId: bill._id || bill.id,
   });
 };
 
@@ -367,7 +407,7 @@ _Generated on ${new Date().toLocaleDateString('en-GB')}_
 
   const rangeLabel = fromDate || toDate ? `${fromDate || ''} - ${toDate || ''}` : undefined;
   const html = generateLedgerStatementHtml(customerName, accountDetails, rangeLabel);
-  await shareToWhatsApp({
+  return await shareToWhatsApp({
     title: `Account Statement - ${customerName}`,
     text,
     fileName: `Ledger-${customerName.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`,

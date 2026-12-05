@@ -60,7 +60,20 @@ export const ProductsPage: FC = () => {
   };
 
   useEffect(() => {
-    fetchProducts();
+    let active = true;
+    void (async () => {
+      try {
+        const data = await ProductsApi.getAll();
+        if (active) setProducts(data || []);
+      } catch (err) {
+        console.error('Failed to fetch products:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filteredProducts = useMemo(() => {

@@ -89,7 +89,7 @@ export const getAccountDetails = async (req: Request, res: Response, next: NextF
   }
 };
 
-export const addCredit = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const addCredit = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
   try {
     const { customerName, companyName, creditAmount, date, paymentMode, paymentType, transferredTo, reference, notes } = req.body;
 

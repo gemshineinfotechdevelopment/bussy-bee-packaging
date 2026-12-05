@@ -22,7 +22,7 @@ interface DatePickerFieldProps {
 }
 
 // Convert "DD-MM-YYYY" or "DD/MM/YYYY" to "YYYY-MM-DD" for HTML input[type="date"]
-export const formatToIso = (dStr: string): string => {
+const formatToIso = (dStr: string): string => {
   if (!dStr) return '';
   const clean = dStr.trim().replace(/\//g, '-');
   const parts = clean.split('-');
@@ -50,7 +50,7 @@ export const formatToIso = (dStr: string): string => {
 };
 
 // Convert "YYYY-MM-DD" to "DD-MM-YYYY"
-export const formatIsoToDdMmYyyy = (isoStr: string): string => {
+const formatIsoToDdMmYyyy = (isoStr: string): string => {
   if (!isoStr) return '';
   const parts = isoStr.split('-');
   if (parts.length === 3 && parts[0].length === 4) {

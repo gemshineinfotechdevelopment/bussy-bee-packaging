@@ -8,6 +8,8 @@ import {
   Typography,
   IconButton,
   CircularProgress,
+  Snackbar,
+  Alert,
   useTheme,
   useMediaQuery,
 } from '@mui/material';
@@ -15,6 +17,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { BillPrintTemplate, type BillPrintData } from './BillPrintTemplate';
+import { WhatsAppConnectDialog } from './WhatsAppConnectDialog';
 import { printBillDirectly } from '../utils/printUtils';
 import { shareBillOnWhatsApp } from '../utils/whatsappUtils';
 
@@ -29,41 +32,37 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [sharing, setSharing] = useState(false);
-  const [customTrader, setCustomTrader] = useState(() => {
+  const [waConnectOpen, setWaConnectOpen] = useState(false);
+  const [waToast, setWaToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({
+    open: false,
+    message: '',
+    severity: 'success',
+  });
+  const getInitialCustomTrader = (b: BillPrintData | null) => {
     const savedName = typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_name') : null;
     const savedAddr = typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_address') : null;
     const savedGst = typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_gst') : null;
     const savedPhone = typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_phone') : null;
     return {
-      traderName: bill?.traderName && bill.traderName !== 'BUSSY BEE' ? bill.traderName : (bill?.companyName && bill.companyName !== 'BUSSY BEE' ? bill.companyName : (savedName || 'Sri Shanmuga Traders')),
-      traderAddress: bill?.traderAddress || bill?.companyAddress || savedAddr || '352, Amman Kovil Patti Middle Street, Sivakasi - 626123',
-      traderGst: bill?.traderGst || bill?.companyGst || savedGst || '33BUMPR9147N1ZQ',
-      traderPhone: bill?.traderPhone || bill?.companyPhone || savedPhone || '',
+      traderName: b?.traderName && b.traderName !== 'BUSSY BEE' ? b.traderName : (b?.companyName && b.companyName !== 'BUSSY BEE' ? b.companyName : (savedName || 'Sri Shanmuga Traders')),
+      traderAddress: b?.traderAddress || b?.companyAddress || savedAddr || '352, Amman Kovil Patti Middle Street, Sivakasi - 626123',
+      traderGst: b?.traderGst || b?.companyGst || savedGst || '33BUMPR9147N1ZQ',
+      traderPhone: b?.traderPhone || b?.companyPhone || savedPhone || '',
     };
-  });
+  };
 
-  React.useEffect(() => {
+  const [customTrader, setCustomTrader] = useState(() => getInitialCustomTrader(bill));
+
+  const billTraderKey = bill
+    ? `${bill.billNo ?? ''}|${bill.traderName ?? ''}|${bill.companyName ?? ''}|${bill.traderAddress ?? ''}|${bill.companyAddress ?? ''}|${bill.traderGst ?? ''}|${bill.companyGst ?? ''}|${bill.traderPhone ?? ''}|${bill.companyPhone ?? ''}`
+    : '';
+  const [prevBillTraderKey, setPrevBillTraderKey] = useState(billTraderKey);
+  if (billTraderKey !== prevBillTraderKey) {
+    setPrevBillTraderKey(billTraderKey);
     if (bill) {
-      const savedName = typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_name') : null;
-      const savedAddr = typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_address') : null;
-      const savedGst = typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_gst') : null;
-      const savedPhone = typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_phone') : null;
-      setCustomTrader({
-        traderName: bill.traderName && bill.traderName !== 'BUSSY BEE' ? bill.traderName : (bill.companyName && bill.companyName !== 'BUSSY BEE' ? bill.companyName : (savedName || 'Sri Shanmuga Traders')),
-        traderAddress: bill.traderAddress || bill.companyAddress || savedAddr || '352, Amman Kovil Patti Middle Street, Sivakasi - 626123',
-        traderGst: bill.traderGst || bill.companyGst || savedGst || '33BUMPR9147N1ZQ',
-        traderPhone: bill.traderPhone || bill.companyPhone || savedPhone || '',
-      });
+      setCustomTrader(getInitialCustomTrader(bill));
     }
-  }, [
-    bill?.billNo,
-    bill?.traderAddress,
-    bill?.traderGst,
-    bill?.traderPhone,
-    bill?.companyAddress,
-    bill?.companyGst,
-    bill?.companyPhone,
-  ]);
+  }
 
   if (!bill) return null;
 
@@ -105,9 +104,21 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
     try {
       setSharing(true);
       const targetPhone = currentBillWithTrader.customerMobile || currentBillWithTrader.customerPhone || bill?.customerMobile || bill?.customerPhone || '';
-      await shareBillOnWhatsApp(currentBillWithTrader, targetPhone);
+      const waResult = await shareBillOnWhatsApp(currentBillWithTrader, targetPhone);
+      if (waResult?.notConnected) {
+        setWaConnectOpen(true);
+      } else if (waResult?.error) {
+        setWaToast({ open: true, message: waResult.error, severity: 'error' });
+      } else if (waResult?.sentDirect) {
+        setWaToast({
+          open: true,
+          message: `Bill text & PDF sent directly to ${currentBillWithTrader.customerName} (${targetPhone}) on WhatsApp!`,
+          severity: 'success',
+        });
+      }
     } catch (err) {
       console.error('Failed to share bill on WhatsApp:', err);
+      setWaToast({ open: true, message: 'Failed to send PDF on WhatsApp.', severity: 'error' });
     } finally {
       setSharing(false);
     }
@@ -440,6 +451,32 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
           </Box>
         </DialogActions>
       </Dialog>
+
+      <WhatsAppConnectDialog
+        open={waConnectOpen}
+        onClose={() => setWaConnectOpen(false)}
+        onConnected={() => {
+          setWaConnectOpen(false);
+          setWaToast({ open: true, message: 'WhatsApp linked! Sending bill PDF...', severity: 'info' });
+          void handleShareWhatsApp();
+        }}
+      />
+
+      <Snackbar
+        open={waToast.open}
+        autoHideDuration={4000}
+        onClose={() => setWaToast((prev) => ({ ...prev, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          onClose={() => setWaToast((prev) => ({ ...prev, open: false }))}
+          severity={waToast.severity}
+          variant="filled"
+          sx={{ width: '100%', borderRadius: '8px', fontWeight: 600, fontSize: '13px' }}
+        >
+          {waToast.message}
+        </Alert>
+      </Snackbar>
     </>
   );
 };

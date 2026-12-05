@@ -121,21 +121,29 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
     }
   };
 
-  const fetchCompanies = async () => {
-    try {
-      const data = await CompaniesApi.getAll();
-      setCompanies(data || []);
-      if (data && data.length > 0 && !paymentForm.companyName) {
-        setPaymentForm((prev) => ({ ...prev, companyName: data[0].name }));
-      }
-    } catch (err) {
-      console.error('Failed to fetch companies:', err);
-    }
-  };
-
   useEffect(() => {
-    fetchCustomers();
-    fetchCompanies();
+    let active = true;
+    void (async () => {
+      try {
+        const [customerData, companyData] = await Promise.all([
+          CustomersApi.getAll(),
+          CompaniesApi.getAll(),
+        ]);
+        if (!active) return;
+        setCustomers(customerData || []);
+        setCompanies(companyData || []);
+        if (companyData && companyData.length > 0) {
+          setPaymentForm((prev) => (prev.companyName ? prev : { ...prev, companyName: companyData[0].name }));
+        }
+      } catch (err) {
+        console.error('Failed to fetch initial customer data:', err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Overall Financial Aggregates

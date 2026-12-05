@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, type FC } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, type FC } from 'react';
 import {
   Box,
   Typography,
@@ -59,6 +59,7 @@ import {
 } from '../utils/whatsappUtils';
 import { DateRangePrintModal } from './DateRangePrintModal';
 import { DatePickerField } from './DatePickerField';
+import { WhatsAppConnectDialog } from './WhatsAppConnectDialog';
 import { INDIAN_STATES, PKT_UNIT_OPTIONS, TAX_PERCENT_OPTIONS } from '../constants/appConstants';
 
 export type ParticularSubTab =
@@ -79,7 +80,7 @@ interface ProductRowItem {
 }
 
 // Helper to extract unit multiplier from alphanumeric pkt/unit strings (e.g. "10 pkts" -> 10, "12.5 kg" -> 12.5, "box" -> 1)
-export const extractUnitMultiplier = (unitStr: string | undefined): number => {
+const extractUnitMultiplier = (unitStr: string | undefined): number => {
   if (!unitStr || !unitStr.trim()) return 1;
   const trimmed = unitStr.trim();
   const leadingNum = parseFloat(trimmed);
@@ -96,7 +97,7 @@ export const extractUnitMultiplier = (unitStr: string | undefined): number => {
   return 1;
 };
 
-export const formatCityAndPincode = (rawAddress?: string): string => {
+const formatCityAndPincode = (rawAddress?: string): string => {
   if (!rawAddress || !rawAddress.trim()) return '-';
   const clean = rawAddress.trim();
 
@@ -177,7 +178,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       : ['Select Customer', 'Create Particular', 'Account Details', 'Particular Details'];
   }, [isSuperAdmin]);
 
-  const [activeSubTab, setActiveSubTab] = useState<ParticularSubTab>(() => {
+  const [activeSubTabState, setActiveSubTabState] = useState<ParticularSubTab>(() => {
     const saved = (localStorage.getItem('bussy_bee_particular_subtab') as ParticularSubTab) || 'Select Customer';
     const target = initialSubTab || saved;
     if (!isSuperAdmin && target === 'Add Credit') {
@@ -186,13 +187,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     return target;
   });
 
-  // Ensure Admin cannot stay on 'Add Credit'
-  useEffect(() => {
-    if (!isSuperAdmin && activeSubTab === 'Add Credit') {
-      setActiveSubTab('Select Customer');
-      localStorage.setItem('bussy_bee_particular_subtab', 'Select Customer');
+  // Sync subtab when initialSubTab prop changes
+  const [prevInitialSubTab, setPrevInitialSubTab] = useState<ParticularSubTab | undefined>(initialSubTab);
+  if (initialSubTab !== prevInitialSubTab) {
+    setPrevInitialSubTab(initialSubTab);
+    if (initialSubTab) {
+      setActiveSubTabState(initialSubTab);
+      localStorage.setItem('bussy_bee_particular_subtab', initialSubTab);
     }
-  }, [isSuperAdmin, activeSubTab]);
+  }
+
+  // Derive safe activeSubTab so Admin never sees 'Add Credit'
+  const activeSubTab: ParticularSubTab =
+    !isSuperAdmin && activeSubTabState === 'Add Credit' ? 'Select Customer' : activeSubTabState;
+
+  const setActiveSubTab = useCallback((tab: ParticularSubTab) => {
+    setActiveSubTabState(tab);
+    localStorage.setItem('bussy_bee_particular_subtab', tab);
+  }, []);
 
   // Live Dropdown options
   const [customerOptions, setCustomerOptions] = useState<{
@@ -231,16 +243,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   const [particularCustomerInput, setParticularCustomerInput] = useState<string>(() => {
     return particularFilterCustomer && particularFilterCustomer !== 'ALL' ? particularFilterCustomer : 'All Customers';
   });
-
-  useEffect(() => {
-    const name = accountFilterCustomer && accountFilterCustomer !== 'ALL' ? accountFilterCustomer : 'All Customers';
-    setAccountCustomerInput(name);
-  }, [accountFilterCustomer]);
-
-  useEffect(() => {
-    const name = particularFilterCustomer && particularFilterCustomer !== 'ALL' ? particularFilterCustomer : 'All Customers';
-    setParticularCustomerInput(name);
-  }, [particularFilterCustomer]);
 
   // Subtab 2: Create Particular Form State
   const [caseCount, setCaseCount] = useState<string>('0');
@@ -412,70 +414,45 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     message: '',
     severity: 'success',
   });
+  const [waConnectOpen, setWaConnectOpen] = useState(false);
+  const [pendingWaBillData, setPendingWaBillData] = useState<any | null>(null);
 
-  // Automatically calculate total case count from added product rows
-  useEffect(() => {
-    if (productRows.length > 0) {
-      const totalCases = productRows.reduce((acc, row) => acc + (parseFloat(row.quantity) || 0), 0);
-      setCaseCount(String(totalCases));
-    } else {
-      setCaseCount('0');
-    }
-  }, [productRows]);
-
-  // Update customer when prop changes
-  useEffect(() => {
-    if (initialCustomerName) {
-      setCurrentCustomerName(initialCustomerName);
-      if (initialSubTab === 'Account Details') {
-        setAccountFilterCustomer(initialCustomerName);
-      } else if (initialSubTab === 'Particular Details') {
-        setParticularFilterCustomer(initialCustomerName);
+  // Update customer when initialCustomerName prop changes (using render-time adjustment to avoid cascading effect renders)
+  const [prevInitialCustomerProp, setPrevInitialCustomerProp] = useState<string | undefined>(initialCustomerName);
+  if (initialCustomerName !== prevInitialCustomerProp) {
+    setPrevInitialCustomerProp(initialCustomerName);
+    if (!editingParticularId) {
+      if (initialCustomerName) {
+        setCurrentCustomerName(initialCustomerName);
+        if (initialSubTab === 'Account Details') {
+          setAccountFilterCustomer(initialCustomerName);
+          setAccountCustomerInput(initialCustomerName !== 'ALL' ? initialCustomerName : 'All Customers');
+        } else if (initialSubTab === 'Particular Details') {
+          setParticularFilterCustomer(initialCustomerName);
+          setParticularCustomerInput(initialCustomerName !== 'ALL' ? initialCustomerName : 'All Customers');
+        }
+        setAddCreditCustomerName(initialCustomerName);
+        const match = customerOptions.find((c) => c.name === initialCustomerName);
+        if (match) {
+          setSelectedCustomerId(match.id);
+          if (match.address) setCustomerAddress(match.address);
+          if (match.mobile) setCustomerPhone(match.mobile);
+          if (match.gst || match.aadhar || match.pan) setCustomerGst(match.gst || match.aadhar || match.pan || '');
+          if (match.state) setCustomerState(match.state);
+        }
+      } else {
+        setCurrentCustomerName('');
+        setAddCreditCustomerName('');
+        setSelectedCustomerId('');
+        setCustomerAddress('');
+        setCustomerPhone('');
+        setCustomerGst('');
+        setCustomerState('');
+        setCustomerPan('');
+        localStorage.removeItem('bussy_bee_particular_cust_state');
       }
-      setAddCreditCustomerName(initialCustomerName);
-      const match = customerOptions.find((c) => c.name === initialCustomerName);
-      if (match) {
-        setSelectedCustomerId(match.id);
-        if (match.address) {
-          setCustomerAddress(match.address);
-        }
-        if (match.mobile) {
-          setCustomerPhone(match.mobile);
-        }
-        if (match.gst) {
-          setCustomerGst(match.gst);
-        }
-        if (match.state) {
-          setCustomerState(match.state);
-        }
-      }
-    } else {
-      setCurrentCustomerName('');
-      setAddCreditCustomerName('');
-      setSelectedCustomerId('');
-      setCustomerAddress('');
-      setCustomerPhone('');
-      setCustomerGst('');
-      setCustomerState('');
-      setCustomerPan('');
-      localStorage.removeItem('bussy_bee_particular_cust_state');
     }
-  }, [initialCustomerName, customerOptions, initialSubTab]);
-
-  // Update subtab when prop changes
-  useEffect(() => {
-    if (initialSubTab) {
-      setActiveSubTab(initialSubTab);
-      localStorage.setItem('bussy_bee_particular_subtab', initialSubTab);
-    }
-  }, [initialSubTab]);
-
-  // Persist activeSubTab whenever it changes
-  useEffect(() => {
-    if (activeSubTab) {
-      localStorage.setItem('bussy_bee_particular_subtab', activeSubTab);
-    }
-  }, [activeSubTab]);
+  }
 
   // Keep Company Info in sync with Settings updates
   useEffect(() => {
@@ -493,6 +470,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     window.addEventListener('bussy_bee_company_updated', syncCompany);
     return () => window.removeEventListener('bussy_bee_company_updated', syncCompany);
   }, []);
+
+  const mountCustomerNameRef = useRef<string>(currentCustomerName);
 
   // Load Dropdown Options & Settings
   useEffect(() => {
@@ -540,8 +519,9 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
           }));
           setCustomerOptions(mapped);
 
-          if (currentCustomerName) {
-            const existing = mapped.find((c: any) => c.name === currentCustomerName);
+          const activeMountCust = mountCustomerNameRef.current;
+          if (activeMountCust) {
+            const existing = mapped.find((c: any) => c.name === activeMountCust);
             if (existing) {
               setSelectedCustomerId(existing.id);
               setAddCreditCustomerName(existing.name);
@@ -586,7 +566,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   }, []);
 
   // Fetch Accounts
-  const fetchAccounts = async (targetCustomer?: string) => {
+  const fetchAccounts = useCallback(async (targetCustomer?: string) => {
     try {
       setAccountLoading(true);
       const cust = targetCustomer !== undefined ? targetCustomer : accountFilterCustomer;
@@ -605,10 +585,10 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     } finally {
       setAccountLoading(false);
     }
-  };
+  }, [accountFilterCustomer]);
 
   // Fetch Particulars (Loads bills filtered by customer, or all)
-  const fetchParticulars = async (targetCustomer?: string) => {
+  const fetchParticulars = useCallback(async (targetCustomer?: string) => {
     try {
       setParticularLoading(true);
       const cust = targetCustomer !== undefined ? targetCustomer : particularFilterCustomer;
@@ -627,7 +607,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     } finally {
       setParticularLoading(false);
     }
-  };
+  }, [particularFilterCustomer]);
 
   // Memoized date-wise descending sorted records (with optional date range filter)
   const sortedAccountDetails = useMemo(() => {
@@ -656,12 +636,86 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     });
   }, [particularDetails]);
 
-  useEffect(() => {
-    if (activeSubTab === 'Account Details') {
-      fetchAccounts(accountFilterCustomer);
-    } else if (activeSubTab === 'Particular Details') {
-      fetchParticulars(particularFilterCustomer);
+  // Refresh Customer dropdown options so edits made on Customers page are always live
+  const refreshCustomerOptions = useCallback(async () => {
+    try {
+      const custRes = await CustomersApi.getAll();
+      if (custRes && custRes.length > 0) {
+        const mapped = custRes.map((c: any) => ({
+          id: c._id || c.id,
+          name: c.name,
+          address: c.address,
+          gst: c.gst,
+          mobile: c.mobile || c.phone || '',
+          aadhar: c.aadhar || '',
+          state: c.state || '',
+          pan: c.pan || '',
+        }));
+        setCustomerOptions(mapped);
+      }
+    } catch (err) {
+      console.error('Failed to refresh customer options:', err);
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const custRes = await CustomersApi.getAll();
+        if (active && custRes && custRes.length > 0) {
+          setCustomerOptions(
+            custRes.map((c: any) => ({
+              id: c._id || c.id,
+              name: c.name,
+              address: c.address,
+              gst: c.gst,
+              mobile: c.mobile || c.phone || '',
+              aadhar: c.aadhar || '',
+              state: c.state || '',
+              pan: c.pan || '',
+            }))
+          );
+        }
+      } catch (err) {
+        console.error('Failed to refresh customer options:', err);
+      }
+      if (!active) return;
+      if (activeSubTab === 'Account Details') {
+        const data = await AccountsApi.getAll(
+          accountFilterCustomer && accountFilterCustomer !== 'ALL' ? accountFilterCustomer : undefined
+        ).catch(() => null);
+        if (active && data) {
+          const sorted = data.slice().sort((a: any, b: any) => {
+            const timeA = parseDateToTimestamp(a.date) || (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+            const timeB = parseDateToTimestamp(b.date) || (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+            if (timeB !== timeA) return timeB - timeA;
+            const cA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const cB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return cB - cA;
+          });
+          setAccountDetails(sorted);
+        }
+      } else if (activeSubTab === 'Particular Details') {
+        const data = await ParticularsApi.getAll(
+          particularFilterCustomer && particularFilterCustomer !== 'ALL' ? particularFilterCustomer : undefined
+        ).catch(() => null);
+        if (active && data) {
+          const sorted = data.slice().sort((a: any, b: any) => {
+            const timeA = parseDateToTimestamp(a.date) || (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+            const timeB = parseDateToTimestamp(b.date) || (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+            if (timeB !== timeA) return timeB - timeA;
+            const cA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const cB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return cB - cA;
+          });
+          setParticularDetails(sorted);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [activeSubTab, accountFilterCustomer, particularFilterCustomer]);
 
   // Overall totals based on filtered records
@@ -709,7 +763,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       pktUnit: pkt ? pkt : '-',
       amount: lineAmt,
     };
-    setProductRows((prev) => [...prev, newRow]);
+    setProductRows((prev) => {
+      const updated = [...prev, newRow];
+      const totalCases = updated.reduce((acc, row) => acc + (parseFloat(row.quantity) || 0), 0);
+      setCaseCount(String(totalCases));
+      return updated;
+    });
     setSelectedProduct('');
     setHsnCode('');
     setQuantity('');
@@ -740,8 +799,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     const totalPieces = caseVal * (piecesPerCase > 0 ? piecesPerCase : 1);
     const lineAmt = (totalPieces * (parseFloat(editRowData.rate) || 0)).toFixed(2);
 
-    setProductRows((prev) =>
-      prev.map((row) =>
+    setProductRows((prev) => {
+      const updated = prev.map((row) =>
         row.id === id
           ? {
               ...row,
@@ -753,8 +812,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
               amount: lineAmt,
             }
           : row
-      )
-    );
+      );
+      const totalCases = updated.reduce((acc, r) => acc + (parseFloat(r.quantity) || 0), 0);
+      setCaseCount(String(totalCases));
+      return updated;
+    });
     setEditingRowId(null);
   };
 
@@ -956,6 +1018,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       fetchAccounts(accountFilterCustomer);
       fetchParticulars('ALL');
       setParticularFilterCustomer('ALL');
+      setParticularCustomerInput('All Customers');
 
       setActiveSubTab('Particular Details');
 
@@ -1103,19 +1166,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     const compGst = billData.traderGst || billData.companyGst || savedGst || companyGst || '33BUMPR9147N1ZQ';
     const compPhone = billData.traderPhone || billData.companyPhone || savedPhone || companyPhone || '';
 
-    const custAddress = billData.customerAddress && String(billData.customerAddress).trim() !== ''
-      ? String(billData.customerAddress).trim()
-      : (targetCustomer?.address || '');
+    const validVal = (v?: string) => (v && String(v).trim() && String(v).trim().toUpperCase() !== 'N/A' && String(v).trim() !== '-' ? String(v).trim() : '');
 
-    const custGst = billData.customerGst && String(billData.customerGst).trim() !== ''
-      ? String(billData.customerGst).trim()
-      : (billData.customerAadhar || billData.customerPan || targetCustomer?.gst || targetCustomer?.aadhar || targetCustomer?.pan || '');
-
-    const custState = billData.customerState && String(billData.customerState).trim() !== ''
-      ? String(billData.customerState).trim()
-      : (targetCustomer?.state || '');
-
-    const custPhone = billData.customerPhone || billData.customerMobile || targetCustomer?.mobile || '';
+    const custAddress = validVal(targetCustomer?.address) || validVal(billData.customerAddress) || '';
+    const custGst = validVal(targetCustomer?.gst) || validVal(targetCustomer?.aadhar) || validVal(targetCustomer?.pan) || validVal(billData.customerGst) || validVal(billData.customerAadhar) || validVal(billData.customerPan) || '';
+    const custState = validVal(targetCustomer?.state) || validVal(billData.customerState) || '';
+    const custPhone = validVal(targetCustomer?.mobile) || validVal(billData.customerPhone) || validVal(billData.customerMobile) || '';
 
     const formattedBill: BillPrintData = {
       id: billData._id || billData.id || '',
@@ -1177,12 +1233,18 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   // WhatsApp Share Handlers
   const handleShareBillWhatsApp = async (billData: any) => {
     try {
-      const targetCustomer = customerOptions.find(
+      const validVal = (v?: string) =>
+        v && String(v).trim() && String(v).trim().toUpperCase() !== 'N/A' && String(v).trim() !== '-'
+          ? String(v).trim()
+          : '';
+
+      let targetCustomer = customerOptions.find(
         (c) =>
-          (c.name && billData.customerName && c.name.trim().toLowerCase() === billData.customerName.trim().toLowerCase()) ||
-          (c.id && billData.customerId && String(c.id) === String(billData.customerId))
+          (c.id && billData.customerId && String(c.id) === String(billData.customerId)) ||
+          (c.name && billData.customerName && c.name.trim().toLowerCase() === billData.customerName.trim().toLowerCase())
       );
-      let custPhone = billData.customerMobile || billData.customerPhone || targetCustomer?.mobile || '';
+
+      let custPhone = validVal(targetCustomer?.mobile) || validVal(billData.customerPhone) || validVal(billData.customerMobile);
       if (!custPhone && billData.customerName) {
         try {
           const freshCusts = await CustomersApi.getAll();
@@ -1190,19 +1252,23 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
             (c: any) => c.name && c.name.trim().toLowerCase() === billData.customerName.trim().toLowerCase()
           );
           if (found) {
-            custPhone = found.mobile || found.phone || '';
+            targetCustomer = {
+              id: found._id || found.id,
+              name: found.name,
+              address: found.address,
+              gst: found.gst,
+              mobile: found.mobile || found.phone || '',
+              aadhar: found.aadhar || '',
+              state: found.state || '',
+              pan: found.pan || '',
+            };
+            custPhone = validVal(found.mobile) || validVal(found.phone);
           }
         } catch {}
       }
-      const custAddress = billData.customerAddress && String(billData.customerAddress).trim() !== ''
-        ? String(billData.customerAddress).trim()
-        : (targetCustomer?.address || '');
-      const custGst = billData.customerGst && String(billData.customerGst).trim() !== ''
-        ? String(billData.customerGst).trim()
-        : (billData.customerAadhar || billData.customerPan || targetCustomer?.gst || targetCustomer?.aadhar || targetCustomer?.pan || '');
-      const custState = billData.customerState && String(billData.customerState).trim() !== ''
-        ? String(billData.customerState).trim()
-        : (targetCustomer?.state || '');
+      const custAddress = validVal(targetCustomer?.address) || validVal(billData.customerAddress) || '';
+      const custGst = validVal(targetCustomer?.gst) || validVal(targetCustomer?.aadhar) || validVal(targetCustomer?.pan) || validVal(billData.customerGst) || validVal(billData.customerAadhar) || validVal(billData.customerPan) || '';
+      const custState = validVal(targetCustomer?.state) || validVal(billData.customerState) || '';
 
       const savedName = localStorage.getItem('bussy_bee_company_name');
       const savedAddr = localStorage.getItem('bussy_bee_company_address');
@@ -1222,7 +1288,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         id: billData._id || billData.id || '',
         _id: billData._id || billData.id || '',
         billNo: billData.billNo || '',
-        customerName: billData.customerName || currentCustomerName || 'General',
+        customerName: targetCustomer?.name || billData.customerName || currentCustomerName || 'General',
         customerAddress: custAddress,
         customerState: custState,
         customerGst: custGst,
@@ -1258,7 +1324,23 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         tax: billData.tax !== undefined && billData.tax !== null ? String(billData.tax) : '0',
         total: billData.total || billData.amount || '0.00',
       };
-      await shareBillOnWhatsApp(formattedBill, custPhone);
+      const waResult = await shareBillOnWhatsApp(formattedBill, custPhone);
+      if (waResult?.notConnected) {
+        setPendingWaBillData(billData);
+        setWaConnectOpen(true);
+      } else if (waResult?.error) {
+        setPdfToast({
+          open: true,
+          message: waResult.error,
+          severity: 'error',
+        });
+      } else if (waResult?.sentDirect) {
+        setPdfToast({
+          open: true,
+          message: `Bill text & PDF sent directly to ${formattedBill.customerName} (${custPhone}) on WhatsApp!`,
+          severity: 'success',
+        });
+      }
     } catch (err) {
       console.error('Failed to share bill on WhatsApp:', err);
     }
@@ -1277,7 +1359,18 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     try {
       const cust = accountFilterCustomer && accountFilterCustomer !== 'ALL' ? accountFilterCustomer : currentCustomerName;
       const targetCustomer = customerOptions.find((c) => c.name.toLowerCase() === (cust || '').toLowerCase());
-      await shareLedgerOnWhatsApp(cust, sortedAccountDetails, undefined, undefined, targetCustomer?.mobile);
+      const res = await shareLedgerOnWhatsApp(cust, sortedAccountDetails, undefined, undefined, targetCustomer?.mobile);
+      if (res?.notConnected) {
+        setWaConnectOpen(true);
+      } else if (res?.error) {
+        setPdfToast({ open: true, message: res.error, severity: 'error' });
+      } else if (res?.sentDirect) {
+        setPdfToast({
+          open: true,
+          message: `Account statement PDF sent to ${cust} (${targetCustomer?.mobile}) on WhatsApp!`,
+          severity: 'success',
+        });
+      }
     } catch (err) {
       console.error('Failed to share ledger on WhatsApp:', err);
     }
@@ -1314,14 +1407,23 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       ? String(row.packing).replace(/[^0-9.]/g, '')
       : (row.discount !== undefined && row.discount !== null ? String(row.discount).replace(/[^0-9.]/g, '') : '');
 
+    const validVal = (v?: string) =>
+      v && String(v).trim() && String(v).trim().toUpperCase() !== 'N/A' && String(v).trim() !== '-'
+        ? String(v).trim()
+        : '';
+    const matchedCust = customerOptions.find(
+      (c) => c.name && row.customerName && c.name.trim().toLowerCase() === row.customerName.trim().toLowerCase()
+    );
+    setSelectedCustomerId(matchedCust?.id || '');
+
     setDate(row.date || '');
     setBillNo(row.billNo || '');
-    setCurrentCustomerName(row.customerName || '');
-    setCustomerPhone(row.customerPhone || row.customerMobile || row.phone || '');
-    setCustomerAddress(row.customerAddress || row.address || '');
-    setCustomerState(row.customerState || '');
-    setCustomerGst(row.customerGst || row.customerAadhar || row.customerPan || '');
-    setCustomerPan(row.customerPan || '');
+    setCurrentCustomerName(matchedCust?.name || row.customerName || '');
+    setCustomerPhone(validVal(matchedCust?.mobile) || validVal(row.customerPhone) || validVal(row.customerMobile) || validVal(row.phone) || '');
+    setCustomerAddress(validVal(matchedCust?.address) || validVal(row.customerAddress) || validVal(row.address) || '');
+    setCustomerState(validVal(matchedCust?.state) || validVal(row.customerState) || '');
+    setCustomerGst(validVal(matchedCust?.gst) || validVal(matchedCust?.aadhar) || validVal(matchedCust?.pan) || validVal(row.customerGst) || validVal(row.customerAadhar) || validVal(row.customerPan) || '');
+    setCustomerPan(validVal(matchedCust?.pan) || validVal(row.customerPan) || '');
     setLrNo(row.lrNo && row.lrNo !== '-' ? row.lrNo : '');
     setTransportName(row.transport && row.transport !== '-' ? row.transport : (row.transportName || ''));
     setBundlesQty(String(row.bundles || row.caseCount || '0'));
@@ -1385,15 +1487,20 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
 
     try {
       setCreateLoading(true);
-      const targetCustomer = customerOptions.find((c) => c.name.toLowerCase() === (currentCustomerName || '').toLowerCase());
-      const resolvedAddress = customerAddress.trim() || targetCustomer?.address || '';
+      const targetCustomer = customerOptions.find(
+        (c) =>
+          (selectedCustomerId && c.id === selectedCustomerId) ||
+          c.name.toLowerCase() === (currentCustomerName || '').toLowerCase()
+      );
+      const resolvedAddress = customerAddress.trim();
 
       await ParticularsApi.update(editingParticularId, {
-        customerName: currentCustomerName || 'General',
+        customerId: selectedCustomerId || targetCustomer?.id || undefined,
+        customerName: currentCustomerName.trim() || 'General',
         customerAddress: resolvedAddress,
         customerPhone: customerPhone.trim(),
-        customerGst: customerGst.trim() || targetCustomer?.gst || '',
-        customerState: customerState.trim() || targetCustomer?.state || '',
+        customerGst: customerGst.trim(),
+        customerState: customerState.trim(),
         customerAadhar: customerGst.trim() || targetCustomer?.aadhar || '',
         customerPan: customerPan.trim() || targetCustomer?.pan || '',
         bundles: bundlesQty || '0',
@@ -1425,12 +1532,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         })),
       });
 
+      await refreshCustomerOptions();
       await fetchParticulars(particularFilterCustomer);
       await fetchAccounts(accountFilterCustomer);
 
       setPdfToast({
         open: true,
-        message: `Bill #${billNo.trim()} updated successfully!`,
+        message: `Bill #${billNo.trim()} & customer details updated successfully!`,
         severity: 'success',
       });
 
@@ -2086,13 +2194,33 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   </Typography>
                   <Autocomplete
                     fullWidth
+                    freeSolo={Boolean(editingParticularId)}
                     size="small"
-                    autoHighlight
+                    autoHighlight={!editingParticularId}
                     options={customerOptions}
                     getOptionLabel={(option) => (typeof option === 'string' ? option : option.name || '')}
-                    isOptionEqualToValue={(option, val) => option.id === val.id || option.name === val.name}
-                    value={customerOptions.find((c) => c.name === currentCustomerName) || null}
+                    isOptionEqualToValue={(option, val) => {
+                      const optionName = typeof option === 'string' ? option : option.name;
+                      const valName = typeof val === 'string' ? val : val.name;
+                      if (typeof option === 'string' || typeof val === 'string') {
+                        return optionName === valName;
+                      }
+                      return option.id === val.id || optionName === valName;
+                    }}
+                    value={
+                      customerOptions.find((c) => c.name === currentCustomerName) ||
+                      (editingParticularId && currentCustomerName ? currentCustomerName : null)
+                    }
+                    onInputChange={(_, newInputValue, reason) => {
+                      if (editingParticularId && reason === 'input') {
+                        setCurrentCustomerName(newInputValue);
+                      }
+                    }}
                     onChange={(_, val) => {
+                      if (typeof val === 'string') {
+                        setCurrentCustomerName(val);
+                        return;
+                      }
                       const name = val ? val.name : '';
                       setCurrentCustomerName(name);
                       localStorage.setItem('bussy_bee_active_customer', name);
@@ -3066,7 +3194,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                                 <Tooltip title="Delete Item" arrow>
                                   <IconButton
                                     size="small"
-                                    onClick={() => setProductRows((prev) => prev.filter((p) => p.id !== row.id))}
+                                    onClick={() =>
+                                      setProductRows((prev) => {
+                                        const updated = prev.filter((p) => p.id !== row.id);
+                                        const totalCases = updated.reduce((acc, r) => acc + (parseFloat(r.quantity) || 0), 0);
+                                        setCaseCount(String(totalCases));
+                                        return updated;
+                                      })
+                                    }
                                     sx={{
                                       backgroundColor: '#FEF2F2',
                                       color: '#DC2626',
@@ -3168,7 +3303,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                             fontSize: '13px',
                             fontWeight: 600,
                             height: '36px',
-                            backgroundColor: Boolean(taxPercent && parseFloat(taxPercent) > 0) ? '#F1F5F9' : '#FFFFFF',
+                            backgroundColor: taxPercent && parseFloat(taxPercent) > 0 ? '#F1F5F9' : '#FFFFFF',
                             borderRadius: '6px',
                             '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
                             '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#94A3B8' },
@@ -3206,7 +3341,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                         height: '36px',
                         fontSize: '13px',
                         fontWeight: 600,
-                        backgroundColor: Boolean(tax && parseFloat(tax) > 0) ? '#F1F5F9' : '#FFFFFF',
+                        backgroundColor: tax && parseFloat(tax) > 0 ? '#F1F5F9' : '#FFFFFF',
                         borderRadius: '6px',
                         '& .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
                         '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#94A3B8' },
@@ -3568,6 +3703,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   onChange={(_, val) => {
                     const selectedName = val ? (val.id === 'ALL' ? 'ALL' : val.name) : 'ALL';
                     setAccountFilterCustomer(selectedName);
+                    setAccountCustomerInput(selectedName !== 'ALL' ? selectedName : 'All Customers');
                     fetchAccounts(selectedName);
                   }}
                   sx={{ width: { xs: '100%', sm: 220 } }}
@@ -4033,6 +4169,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                 onChange={(_, val) => {
                   const selectedName = val ? (val.id === 'ALL' ? 'ALL' : val.name) : 'ALL';
                   setParticularFilterCustomer(selectedName);
+                  setParticularCustomerInput(selectedName !== 'ALL' ? selectedName : 'All Customers');
                   fetchParticulars(selectedName);
                 }}
                 sx={{ width: { xs: '100%', sm: 220 } }}
@@ -5173,6 +5310,28 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
             );
           } catch (err) {
             console.error('Failed to update trader info on bill:', err);
+          }
+        }}
+      />
+
+      {/* Instant WhatsApp QR Link Dialog (auto-sends pending bill PDF right after scanning) */}
+      <WhatsAppConnectDialog
+        open={waConnectOpen}
+        onClose={() => {
+          setWaConnectOpen(false);
+          setPendingWaBillData(null);
+        }}
+        onConnected={() => {
+          const billToSend = pendingWaBillData;
+          setWaConnectOpen(false);
+          setPendingWaBillData(null);
+          if (billToSend) {
+            setPdfToast({
+              open: true,
+              message: 'WhatsApp linked! Sending bill PDF to customer...',
+              severity: 'info',
+            });
+            void handleShareBillWhatsApp(billToSend);
           }
         }}
       />
