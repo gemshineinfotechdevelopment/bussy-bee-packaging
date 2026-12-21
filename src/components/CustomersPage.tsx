@@ -161,8 +161,8 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
     const id = editingCustomer._id || editingCustomer.id;
     if (!id) return;
 
-    if (!editFormData.name.trim() || !editFormData.address.trim()) {
-      alert('Please fill in Customer Name and Address');
+    if (!editFormData.name.trim()) {
+      alert('Please fill in Customer Name');
       return;
     }
 
@@ -170,11 +170,11 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
       setEditLoading(true);
       await CustomersApi.update(id, {
         name: editFormData.name.trim(),
-        mobile: editFormData.mobile.trim() || 'N/A',
+        mobile: editFormData.mobile.trim(),
         aadhar: editFormData.aadhar.trim(),
-        gst: editFormData.gst.trim() || 'N/A',
+        gst: editFormData.gst.trim(),
         address: editFormData.address.trim(),
-        state: editFormData.state.trim() || 'Tamil Nadu',
+        state: editFormData.state.trim(),
         avatarLetter: editFormData.name.trim().charAt(0).toUpperCase(),
       });
       setOpenEditModal(false);
@@ -1076,7 +1076,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
 
             <Box>
               <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
-                Mobile Number *
+                Mobile Number
               </Typography>
               <TextField
                 fullWidth
@@ -1091,7 +1091,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
 
             <Box>
               <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
-                Aadhar Number *
+                Aadhar Number
               </Typography>
               <TextField
                 fullWidth
@@ -1106,7 +1106,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
 
             <Box>
               <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
-                GSTIN / Tax ID *
+                GSTIN / Tax ID
               </Typography>
               <TextField
                 fullWidth
@@ -1121,7 +1121,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
 
             <Box>
               <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
-                State *
+                State
               </Typography>
               <Autocomplete
                 fullWidth
@@ -1154,7 +1154,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
 
             <Box>
               <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
-                Delivery Address *
+                Delivery Address
               </Typography>
               <TextField
                 fullWidth

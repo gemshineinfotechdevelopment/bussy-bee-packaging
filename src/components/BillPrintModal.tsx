@@ -143,7 +143,8 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
               top: 0 !important;
               width: 100% !important;
               margin: 0 !important;
-              padding: 0 !important;
+              padding: 1cm !important;
+              box-sizing: border-box !important;
               background-color: #FFFFFF !important;
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
@@ -163,7 +164,7 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
             }
             @page {
               size: A4 portrait;
-              margin: 1cm;
+              margin: 0;
             }
           }
         `}

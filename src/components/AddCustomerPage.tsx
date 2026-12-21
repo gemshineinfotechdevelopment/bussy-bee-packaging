@@ -46,26 +46,6 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
       alert('Please enter Customer Name / Business Name (Mandatory)');
       return;
     }
-    if (!formData.mobileNumber.trim()) {
-      alert('Please enter Mobile Number (Mandatory)');
-      return;
-    }
-    if (!formData.aadharNumber.trim()) {
-      alert('Please enter Aadhar Number (Mandatory)');
-      return;
-    }
-    if (!formData.billingAddress.trim()) {
-      alert('Please enter Delivery Address (Mandatory)');
-      return;
-    }
-    if (!formData.state.trim()) {
-      alert('Please select State (Mandatory)');
-      return;
-    }
-    if (!formData.gstin.trim()) {
-      alert('Please enter GSTIN / Tax ID (Mandatory)');
-      return;
-    }
 
     try {
       setLoading(true);
@@ -208,7 +188,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                   letterSpacing: '-0.01em',
                 }}
               >
-                Mobile Number *
+                Mobile Number
               </Typography>
               <Box
                 sx={{
@@ -256,7 +236,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                   letterSpacing: '-0.01em',
                 }}
               >
-                Aadhar Number *
+                Aadhar Number
               </Typography>
               <Box
                 sx={{
@@ -304,7 +284,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                   letterSpacing: '-0.01em',
                 }}
               >
-                Delivery Address *
+                Delivery Address
               </Typography>
               <Box
                 sx={{
@@ -352,7 +332,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                   letterSpacing: '-0.01em',
                 }}
               >
-                State *
+                State
               </Typography>
               <Autocomplete
                 fullWidth
@@ -425,7 +405,7 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
                   letterSpacing: '-0.01em',
                 }}
               >
-                GSTIN / Tax ID *
+                GSTIN / Tax ID
               </Typography>
               <Box
                 sx={{

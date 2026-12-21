@@ -112,6 +112,8 @@ export const generateBillHtml = (bill: BillPrintData): string => {
   const calculatedTotal = Math.max(0, subtotal - discountAmt + packingAmt + taxAmt);
   const roundedTotalNum = Math.round(calculatedTotal);
   const roundOffDiff = roundedTotalNum - calculatedTotal;
+  const formattedSubtotal = subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const formattedTax = taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const formattedTotal = roundedTotalNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const totalQuantity = (bill.products || []).reduce((acc, p) => {
@@ -127,7 +129,6 @@ export const generateBillHtml = (bill: BillPrintData): string => {
     : (bill.products || []).reduce((acc, p) => acc + (parseFloat(String(p.quantity)) || 0), 0);
 
   const custAddr = bill.customerAddress && bill.customerAddress.trim() ? bill.customerAddress.trim() : '';
-  const custGst = bill.customerGst && bill.customerGst.trim() ? bill.customerGst.trim() : '';
 
   const fromCompanyName = (
     bill.companyName && bill.companyName !== 'BUSSY BEE'
@@ -142,65 +143,7 @@ export const generateBillHtml = (bill: BillPrintData): string => {
     (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_address') : null) ||
     '352, Amman Kovil Patti Middle Street, Sivakasi - 626123'
   ).trim();
-  const fromGst = (
-    bill.traderGst ||
-    bill.companyGst ||
-    (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_gst') : null) ||
-    '33BUMPR9147N1ZQ'
-  ).trim();
   const fromState = (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_state') : null) || 'Tamil Nadu';
-
-  // Taxable Value & GST Calculation
-  const totalTaxableValue = Math.max(0, subtotal - discountAmt);
-
-  const hsnMap: { [key: string]: { hsn: string; amount: number } } = {};
-  const products = bill.products && bill.products.length > 0 ? bill.products : [];
-
-  if (products.length > 0) {
-    products.forEach((p) => {
-      const hsnKey = p.hsn && p.hsn.trim() !== '' ? p.hsn.trim() : '4819';
-      const pAmt = parseFloat(String(p.amount).replace(/,/g, '')) || 0;
-      if (!hsnMap[hsnKey]) {
-        hsnMap[hsnKey] = { hsn: hsnKey, amount: 0 };
-      }
-      hsnMap[hsnKey].amount += pAmt;
-    });
-  } else {
-    hsnMap['4819'] = { hsn: '4819', amount: subtotal };
-  }
-
-  const hsnEntries = Object.values(hsnMap);
-  const totalProdSum = hsnEntries.reduce((s, e) => s + e.amount, 0) || 1;
-
-  const gstGroups = hsnEntries.map((entry) => {
-    const proportion = entry.amount / totalProdSum;
-    const groupTaxable = totalTaxableValue * proportion;
-    const groupTax = taxAmt * proportion;
-    const cgstAmt = groupTax / 2;
-    const sgstAmt = groupTax / 2;
-    const totalGroupTax = cgstAmt + sgstAmt;
-
-    const ratePercent = groupTaxable > 0 ? (groupTax / groupTaxable) * 100 : 0;
-    const cgstRate = (ratePercent / 2).toFixed(1).replace(/\.0$/, '');
-    const sgstRate = (ratePercent / 2).toFixed(1).replace(/\.0$/, '');
-
-    return {
-      hsn: entry.hsn,
-      taxableValue: groupTaxable,
-      cgstRate: cgstRate === '0' && taxAmt > 0 ? '2.5' : cgstRate,
-      cgstAmount: cgstAmt,
-      sgstRate: sgstRate === '0' && taxAmt > 0 ? '2.5' : sgstRate,
-      sgstAmount: sgstAmt,
-      totalTax: totalGroupTax,
-    };
-  });
-
-  const totalCgstAmount = taxAmt / 2;
-  const totalSgstAmount = taxAmt / 2;
-  const totalGstAmount = taxAmt;
-
-  const effectiveCgstRate = gstGroups[0]?.cgstRate || '2.5';
-  const effectiveSgstRate = gstGroups[0]?.sgstRate || '2.5';
 
   const displayBillNo = bill.billNo || '-';
 
@@ -219,94 +162,42 @@ export const generateBillHtml = (bill: BillPrintData): string => {
     : (bill.products || []).map((item, idx) => {
         const numAmt = parseFloat(String(item.amount).replace(/,/g, '')) || 0;
         const unit = item.pktUnit && item.pktUnit !== '-' ? item.pktUnit : 'nos';
-        const isLast = idx === (bill.products.length - 1);
         return `
           <tr>
             <td style="border-right: 1px solid #000000; text-align: center; padding: 6px 2px; vertical-align: top;">${idx + 1}</td>
             <td style="border-right: 1px solid #000000; padding: 6px 8px; vertical-align: top;">
               <div style="font-weight: bold; text-transform: uppercase; font-size: 12px;">${item.particular || '-'}</div>
-              ${isLast ? `
-                <div style="margin-top: 14px; font-style: italic; font-size: 11px; font-weight: bold;">
-                  ${taxAmt > 0 ? `
-                    <div style="display: flex; justify-content: space-between; padding-right: 20px;">
-                      <span>CGST-${effectiveCgstRate}%</span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; padding-right: 20px; margin-top: 2px;">
-                      <span>SGST-${effectiveSgstRate}%</span>
-                    </div>
-                  ` : ''}
-                  ${packingAmt > 0 ? `
-                    <div style="display: flex; justify-content: space-between; padding-right: 20px; margin-top: 2px;">
-                      <span>${packingLabel}</span>
-                    </div>
-                  ` : ''}
-                  ${discountAmt > 0 ? `
-                    <div style="display: flex; justify-content: space-between; padding-right: 20px; margin-top: 2px; color: #DC2626;">
-                      <span>${discountLabel}</span>
-                    </div>
-                  ` : ''}
-                  ${Math.abs(roundOffDiff) > 0.001 ? `
-                    <div style="display: flex; justify-content: space-between; padding-right: 20px; margin-top: 2px;">
-                      <span>ROUND OFF</span>
-                    </div>
-                  ` : ''}
-                </div>
-              ` : ''}
             </td>
             <td style="border-right: 1px solid #000000; text-align: center; padding: 6px 4px; vertical-align: top;">${item.hsn && item.hsn.trim() !== '' ? item.hsn.trim() : '4819'}</td>
             <td style="border-right: 1px solid #000000; text-align: right; padding: 6px 6px; vertical-align: top; font-weight: bold;">${item.quantity ? `${item.quantity} ${unit}` : '-'}</td>
             <td style="border-right: 1px solid #000000; text-align: right; padding: 6px 6px; vertical-align: top;">
               <div>${(parseFloat(String(item.rate)) || 0).toFixed(2)}</div>
-              ${isLast && taxAmt > 0 ? `
-                <div style="margin-top: 14px; font-size: 11px;">
-                  <div>${effectiveCgstRate} %</div>
-                  <div style="margin-top: 2px;">${effectiveSgstRate} %</div>
-                </div>
-              ` : ''}
             </td>
             <td style="border-right: 1px solid #000000; text-align: center; padding: 6px 4px; vertical-align: top;">
               <div>${unit}</div>
             </td>
             <td style="text-align: right; padding: 6px 8px; vertical-align: top; font-weight: bold;">
               <div>${numAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-              ${isLast ? `
-                <div style="margin-top: 14px; font-size: 11px; font-weight: bold;">
-                  ${taxAmt > 0 ? `
-                    <div>${totalCgstAmount.toFixed(2)}</div>
-                    <div style="margin-top: 2px;">${totalSgstAmount.toFixed(2)}</div>
-                  ` : ''}
-                  ${packingAmt > 0 ? `<div style="margin-top: 2px;">${packingAmt.toFixed(2)}</div>` : ''}
-                  ${discountAmt > 0 ? `<div style="margin-top: 2px; color: #DC2626;">-${discountAmt.toFixed(2)}</div>` : ''}
-                  ${Math.abs(roundOffDiff) > 0.001 ? `<div style="margin-top: 2px;">${roundOffDiff >= 0 ? `+${roundOffDiff.toFixed(2)}` : roundOffDiff.toFixed(2)}</div>` : ''}
-                </div>
-              ` : ''}
             </td>
           </tr>
         `;
       }).join('');
-
-  const gstRowsHtml = gstGroups.map((g) => `
-    <tr>
-      <td style="border-right: 1px solid #000000; padding: 4px; text-align: center;">${g.hsn}</td>
-      <td style="border-right: 1px solid #000000; padding: 4px 6px; text-align: right;">${g.taxableValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-      <td style="border-right: 1px solid #000000; padding: 4px; text-align: center;">${g.cgstRate}%</td>
-      <td style="border-right: 1px solid #000000; padding: 4px 6px; text-align: right;">${g.cgstAmount.toFixed(2)}</td>
-      <td style="border-right: 1px solid #000000; padding: 4px; text-align: center;">${g.sgstRate}%</td>
-      <td style="border-right: 1px solid #000000; padding: 4px 6px; text-align: right;">${g.sgstAmount.toFixed(2)}</td>
-      <td style="padding: 4px 6px; text-align: right; font-weight: bold;">${g.totalTax.toFixed(2)}</td>
-    </tr>
-  `).join('');
 
   return `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Estimate #${bill.billNo || ''} - ${fromCompanyName}</title>
+  <title>Bill #${bill.billNo || ''} - ${fromCompanyName}</title>
   <style>
     @page {
       size: A4 portrait;
-      margin: 1cm;
+      margin: 0;
+    }
+    @media print {
+      body {
+        padding: 1cm;
+      }
     }
     *, *:before, *:after {
       box-sizing: border-box;
@@ -332,27 +223,6 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       background: #FFFFFF;
       display: flex;
       flex-direction: column;
-    }
-    .top-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 4px 10px;
-      border-bottom: 1px solid #000000;
-      flex-shrink: 0;
-    }
-    .top-title {
-      font-size: 15px;
-      font-weight: bold;
-      text-align: center;
-      letter-spacing: 0.04em;
-    }
-    .top-right {
-      font-size: 10px;
-      font-style: italic;
-      font-weight: bold;
-      color: #333333;
-      text-align: right;
     }
     .grid-2col {
       display: flex;
@@ -443,14 +313,7 @@ export const generateBillHtml = (bill: BillPrintData): string => {
 </head>
 <body>
   <div class="bill-wrapper">
-    <!-- 1. Top Bar -->
-    <div class="top-bar">
-      <div style="width: 160px;"></div>
-      <div class="top-title">Estimate</div>
-      <div class="top-right" style="width: 160px;">(ORIGINAL FOR RECIPIENT)</div>
-    </div>
-
-    <!-- 2. Header Grid -->
+    <!-- Header Grid -->
     <div class="grid-2col">
       <!-- Left Column: Company Info & Buyer -->
       <div class="grid-left">
@@ -465,7 +328,6 @@ export const generateBillHtml = (bill: BillPrintData): string => {
           <div style="flex: 1;">
             <div style="font-size: 14px; font-weight: bold; margin-bottom: 2px;">${fromCompanyName}</div>
             <div style="font-size: 11px; margin-bottom: 2px;">${fromAddress}</div>
-            <div style="font-size: 11px;"><span style="font-weight: bold;">GSTIN/UIN: </span><span>${fromGst}</span></div>
             <div style="font-size: 11px;"><span style="font-weight: bold;">State Name : </span><span>${formatStateName(fromState)}</span></div>
           </div>
         </div>
@@ -478,7 +340,6 @@ export const generateBillHtml = (bill: BillPrintData): string => {
           <div style="font-size: 11px; margin-top: 2px;">
             <span style="font-weight: bold;">State Name</span> : ${formatStateName(bill.customerState)}
           </div>
-          ${custGst && custGst !== '-' ? `<div style="font-size: 11px; margin-top: 1px;"><span style="font-weight: bold;">GSTIN/UIN</span> : ${custGst}</div>` : ''}
         </div>
 
         <!-- Buyer (Bill to) -->
@@ -489,7 +350,6 @@ export const generateBillHtml = (bill: BillPrintData): string => {
           <div style="font-size: 11px; margin-top: 2px;">
             <span style="font-weight: bold;">State Name</span> : ${formatStateName(bill.customerState)}
           </div>
-          ${custGst && custGst !== '-' ? `<div style="font-size: 11px; margin-top: 1px;"><span style="font-weight: bold;">GSTIN/UIN</span> : ${custGst}</div>` : ''}
         </div>
       </div>
 
@@ -583,12 +443,55 @@ export const generateBillHtml = (bill: BillPrintData): string => {
         </colgroup>
         <tfoot>
           <tr style="font-weight: bold;">
-            <td colspan="2" style="width: 47%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 6px 8px;">Total</td>
+            <td colspan="2" style="width: 47%; border-top: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 5px 8px;">Product Amount</td>
+            <td style="width: 11%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 14%; border-top: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 5px 6px; font-weight: bold; white-space: nowrap;">${totalQuantity} ${primaryUnit}</td>
+            <td style="width: 10%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 6%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 12%; border-top: 1px solid #000000; text-align: right; padding: 5px 8px; font-weight: bold; white-space: nowrap;">₹ ${formattedSubtotal}</td>
+          </tr>
+          ${discountAmt > 0 ? `
+          <tr style="font-weight: bold;">
+            <td colspan="2" style="width: 47%; border-top: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 4px 8px;">${discountLabel}</td>
+            <td style="width: 11%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 14%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 10%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 6%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 12%; border-top: 1px solid #000000; text-align: right; padding: 4px 8px; white-space: nowrap;">-₹ ${discountAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          </tr>` : ''}
+          ${packingAmt > 0 ? `
+          <tr style="font-weight: bold;">
+            <td colspan="2" style="width: 47%; border-top: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 4px 8px;">${packingLabel}</td>
+            <td style="width: 11%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 14%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 10%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 6%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 12%; border-top: 1px solid #000000; text-align: right; padding: 4px 8px; white-space: nowrap;">₹ ${packingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          </tr>` : ''}
+          <tr style="font-weight: bold;">
+            <td colspan="2" style="width: 47%; border-top: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 5px 8px;">Tax</td>
+            <td style="width: 11%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 14%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 10%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 6%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 12%; border-top: 1px solid #000000; text-align: right; padding: 5px 8px; font-weight: bold; white-space: nowrap;">₹ ${formattedTax}</td>
+          </tr>
+          ${Math.abs(roundOffDiff) > 0.001 ? `
+          <tr style="font-weight: bold;">
+            <td colspan="2" style="width: 47%; border-top: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 4px 8px;">Round Off</td>
+            <td style="width: 11%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 14%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 10%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 6%; border-top: 1px solid #000000; border-right: 1px solid #000000;"></td>
+            <td style="width: 12%; border-top: 1px solid #000000; text-align: right; padding: 4px 8px; white-space: nowrap;">${roundOffDiff >= 0 ? `+₹ ${roundOffDiff.toFixed(2)}` : `-₹ ${Math.abs(roundOffDiff).toFixed(2)}`}</td>
+          </tr>` : ''}
+          <tr style="font-weight: bold;">
+            <td colspan="2" style="width: 47%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 6px 8px; font-size: 12px;">Grand Total</td>
             <td style="width: 11%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
-            <td style="width: 14%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000; text-align: right; padding: 6px 6px; font-weight: bold; white-space: nowrap;">${totalQuantity} ${primaryUnit}</td>
+            <td style="width: 14%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
             <td style="width: 10%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
             <td style="width: 6%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000;"></td>
-            <td style="width: 12%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; text-align: right; padding: 6px 8px; font-weight: bold; font-size: 12px; white-space: nowrap;">₹ ${formattedTotal}</td>
+            <td style="width: 12%; border-top: 1px solid #000000; border-bottom: 1px solid #000000; text-align: right; padding: 6px 8px; font-weight: bold; font-size: 12.5px; white-space: nowrap;">₹ ${formattedTotal}</td>
           </tr>
           <tr>
             <td colspan="7" style="text-align: right; padding: 2px 8px; font-size: 10px; font-style: italic; color: #444444;">E. & O.E</td>
@@ -603,43 +506,6 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       <div style="border-top: 1px solid #000000; padding: 6px 10px; border-bottom: 1px solid #000000;">
         <div style="font-size: 10px; color: #444444;">Amount Chargeable (in words)</div>
         <div style="font-size: 12.5px; font-weight: bold; margin-top: 2px;">${numberToWords(roundedTotalNum)}</div>
-      </div>
-
-      <!-- 5. Tax Breakdown Table -->
-      <table class="gst-table">
-        <thead>
-          <tr style="border-bottom: 1px solid #000000;">
-            <th rowspan="2" style="width: 15%; border-right: 1px solid #000000; text-align: center;">HSN/SAC</th>
-            <th rowspan="2" style="width: 15%; border-right: 1px solid #000000; text-align: right;">Taxable<br/>Value</th>
-            <th colspan="2" style="width: 25%; border-right: 1px solid #000000; text-align: center; border-bottom: 1px solid #000000;">CGST</th>
-            <th colspan="2" style="width: 25%; border-right: 1px solid #000000; text-align: center; border-bottom: 1px solid #000000;">SGST/UTGST</th>
-            <th rowspan="2" style="width: 20%; text-align: right;">Total<br/>Tax Amount</th>
-          </tr>
-          <tr style="border-bottom: 1px solid #000000;">
-            <th style="width: 10%; border-right: 1px solid #000000; text-align: center;">Rate</th>
-            <th style="width: 15%; border-right: 1px solid #000000; text-align: right;">Amount</th>
-            <th style="width: 10%; border-right: 1px solid #000000; text-align: center;">Rate</th>
-            <th style="width: 15%; border-right: 1px solid #000000; text-align: right;">Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${gstRowsHtml}
-          <tr style="border-top: 1px solid #000000; font-weight: bold;">
-            <td style="border-right: 1px solid #000000; text-align: right; padding: 4px;">Total</td>
-            <td style="border-right: 1px solid #000000; text-align: right; padding: 4px 6px;">${totalTaxableValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-            <td style="border-right: 1px solid #000000;"></td>
-            <td style="border-right: 1px solid #000000; text-align: right; padding: 4px 6px;">${totalCgstAmount.toFixed(2)}</td>
-            <td style="border-right: 1px solid #000000;"></td>
-            <td style="border-right: 1px solid #000000; text-align: right; padding: 4px 6px;">${totalSgstAmount.toFixed(2)}</td>
-            <td style="text-align: right; padding: 4px 6px; font-weight: bold;">${totalGstAmount.toFixed(2)}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <!-- Tax Amount in words -->
-      <div style="padding: 4px 10px; font-size: 11px; border-bottom: 1px solid #000000;">
-        <span style="color: #444444;">Tax Amount (in words) : </span>
-        <strong style="text-transform: capitalize;">${numberToWords(totalGstAmount)}</strong>
       </div>
 
       <!-- 6. Declaration & Signatures (NO BANK DETAILS per user request!) -->
@@ -1568,6 +1434,233 @@ export const generateLedgerStatementHtml = (
 export const printLedgerStatementDirectly = (customerName: string, ledgerEntries: any[], dateRangeText?: string) => {
   const htmlContent = generateLedgerStatementHtml(customerName, ledgerEntries, dateRangeText);
   triggerBrowserPrint(htmlContent);
+};
+
+/**
+ * Modern Minimalist Monochrome A4 PDF HTML for Account Statement WhatsApp Share
+ * - Removes "Wholesale & Retail Trading • Sivakasi" and top-right meta block
+ * - Displays Settings company name under BUSSY BEE
+ * - Modern SaaS/fintech typography, balanced split header, rounded card/table frame, crisp grid lines
+ * - No background/text colors and no bold text
+ */
+export const generateLedgerWhatsAppPdfHtml = (
+  customerName: string,
+  ledgerEntries: any[],
+  dateRangeText?: string,
+  companyNameOverride?: string
+): string => {
+  const displayCustomer = (customerName || 'All Customers').trim() || 'All Customers';
+  const settingsCompanyName = (
+    companyNameOverride ||
+    (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_name') : null) ||
+    'Sri Shanmuga Traders'
+  ).trim();
+
+  const PAGE_SIZE = 24;
+  const sortedEntries = [...ledgerEntries].sort((a, b) => {
+    const timeA = parseDateToTimestamp(a.date) || (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+    const timeB = parseDateToTimestamp(b.date) || (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+    if (timeB !== timeA) return timeB - timeA;
+    const cA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const cB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return cB - cA;
+  });
+  const totalPages = Math.max(1, Math.ceil(sortedEntries.length / PAGE_SIZE));
+
+  let totalDeb = 0;
+  let totalCred = 0;
+
+  sortedEntries.forEach((entry) => {
+    const deb = parseFloat(String(entry.debit || '0').replace(/,/g, '')) || 0;
+    const cred = parseFloat(String(entry.credit || '0').replace(/,/g, '')) || 0;
+    totalDeb += deb;
+    totalCred += cred;
+  });
+
+  const netBalance = totalDeb - totalCred;
+  const statusText = netBalance > 0 ? 'Due Pending' : netBalance < 0 ? 'Advance Held' : 'Settled';
+
+  const fontStack =
+    '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+  const cellStyle =
+    'border: 1px solid #CBD5E1; padding: 7px 6px; color: #0F172A; background-color: #FFFFFF; font-weight: 400; font-size: 9.5px; line-height: 1.35; vertical-align: middle; font-variant-numeric: tabular-nums;';
+  const thStyle =
+    'border: 1px solid #CBD5E1; border-bottom: 1.5px solid #94A3B8; padding: 8px 6px; color: #475569; background-color: #FFFFFF; font-weight: 400; font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.05em; text-align: left; vertical-align: middle;';
+  const totalCellStyle =
+    'border: 1px solid #CBD5E1; border-top: 1.5px solid #94A3B8; padding: 7px 6px; color: #0F172A; background-color: #FFFFFF; font-weight: 400; font-size: 9.5px; vertical-align: middle; font-variant-numeric: tabular-nums;';
+
+  const pagesHtml = Array.from({ length: totalPages })
+    .map((_, pageIdx) => {
+      const startIndex = pageIdx * PAGE_SIZE;
+      const pageEntries = sortedEntries.slice(startIndex, startIndex + PAGE_SIZE);
+      const isFirstPage = pageIdx === 0;
+      const isFinalPage = pageIdx === totalPages - 1;
+
+      let pageDeb = 0;
+      let pageCred = 0;
+
+      pageEntries.forEach((entry) => {
+        const deb = parseFloat(String(entry.debit || '0').replace(/,/g, '')) || 0;
+        const cred = parseFloat(String(entry.credit || '0').replace(/,/g, '')) || 0;
+        pageDeb += deb;
+        pageCred += cred;
+      });
+
+      const pageNet = pageDeb - pageCred;
+
+      const pageRowsHtml = pageEntries
+        .map((entry, localIdx) => {
+          const globalIdx = startIndex + localIdx;
+          const deb = parseFloat(String(entry.debit || '0').replace(/,/g, '')) || 0;
+          const cred = parseFloat(String(entry.credit || '0').replace(/,/g, '')) || 0;
+
+          const isCreditEntry =
+            entry.type === 'CREDIT' || entry.type === 'PAYMENT' || entry.type === 'ADVANCE' || cred > 0;
+          const paymentTypeDisplay = isCreditEntry ? entry.paymentType || entry.paymentMode || '-' : '-';
+          const transferToDisplay = isCreditEntry
+            ? entry.transferredTo ||
+              (entry.companyName && entry.companyName !== 'General' && entry.companyName !== '-' ? entry.companyName : '-')
+            : '-';
+
+          return `
+            <tr style="page-break-inside: avoid;">
+              <td style="${cellStyle} text-align: center; width: 28px; color: #64748B;">${globalIdx + 1}</td>
+              <td style="${cellStyle} text-align: center; width: 68px; color: #334155;">${entry.date || '-'}</td>
+              <td style="${cellStyle} width: 112px; word-break: break-word;">${entry.customerName || '-'}</td>
+              <td style="${cellStyle} width: 108px; font-size: 9px; color: #475569; word-break: break-word;">${entry.address || '-'}</td>
+              <td style="${cellStyle} text-align: center; width: 72px; color: #334155;">${paymentTypeDisplay}</td>
+              <td style="${cellStyle} width: 95px; font-size: 9px; color: #475569; word-break: break-word;">${transferToDisplay}</td>
+              <td style="${cellStyle} text-align: right; width: 82px;">${deb > 0 ? `₹ ${deb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
+              <td style="${cellStyle} text-align: right; width: 82px;">${cred > 0 ? `₹ ${cred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
+              <td style="${cellStyle} text-align: right; width: 90px;">₹ ${entry.balance || '0.00'}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="${isFinalPage ? 'final-page' : 'print-page'}" style="width: 100%; box-sizing: border-box; padding: 24px 26px; background-color: #FFFFFF; color: #0F172A; font-family: ${fontStack}; font-weight: 400; ${isFinalPage ? 'page-break-after: auto; break-after: auto;' : 'page-break-after: always; break-after: page;'}">
+          ${
+            isFirstPage
+              ? `
+          <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5px solid #0F172A; padding-bottom: 12px; margin-bottom: 14px;">
+            <div>
+              <div style="font-size: 20px; font-weight: 400; color: #0F172A; letter-spacing: 0.04em; line-height: 1.15;">BUSSY BEE</div>
+              <div style="font-size: 11px; font-weight: 400; color: #475569; margin-top: 4px; letter-spacing: 0.02em; line-height: 1.3;">${settingsCompanyName}</div>
+            </div>
+            <div style="text-align: right;">
+              <div style="font-size: 8.5px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.2;">Account Statement</div>
+              <div style="font-size: 13.5px; font-weight: 400; color: #0F172A; margin-top: 3px; letter-spacing: -0.01em; line-height: 1.2;">${displayCustomer}</div>
+              ${
+                dateRangeText
+                  ? `<div style="display: inline-block; margin-top: 5px; padding: 2px 8px; border: 1px solid #CBD5E1; border-radius: 999px; font-size: 9px; font-weight: 400; color: #475569;">${dateRangeText}</div>`
+                  : ''
+              }
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 10px; margin-bottom: 14px; width: 100%; box-sizing: border-box;">
+            <div style="flex: 1; border: 1px solid #CBD5E1; border-radius: 8px; padding: 9px 12px; background-color: #FFFFFF;">
+              <div style="font-size: 8px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; line-height: 1.2;">Total Purchases · Debit</div>
+              <div style="font-size: 13.5px; font-weight: 400; color: #0F172A; margin-top: 4px; font-variant-numeric: tabular-nums;">₹ ${totalDeb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+            </div>
+            <div style="flex: 1; border: 1px solid #CBD5E1; border-radius: 8px; padding: 9px 12px; background-color: #FFFFFF;">
+              <div style="font-size: 8px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; line-height: 1.2;">Total Received · Credit</div>
+              <div style="font-size: 13.5px; font-weight: 400; color: #0F172A; margin-top: 4px; font-variant-numeric: tabular-nums;">₹ ${totalCred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+            </div>
+            <div style="flex: 1; border: 1px solid #94A3B8; border-radius: 8px; padding: 9px 12px; background-color: #FFFFFF;">
+              <div style="font-size: 8px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; line-height: 1.2;">Net Balance · ${statusText}</div>
+              <div style="font-size: 13.5px; font-weight: 400; color: #0F172A; margin-top: 4px; font-variant-numeric: tabular-nums;">₹ ${Math.abs(netBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+            </div>
+          </div>`
+              : `
+          <div style="display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #94A3B8; padding-bottom: 8px; margin-bottom: 12px;">
+            <div style="font-size: 13px; font-weight: 400; color: #0F172A; letter-spacing: 0.02em;">BUSSY BEE · ${settingsCompanyName}</div>
+            <div style="font-size: 10.5px; font-weight: 400; color: #475569;">Account Statement · ${displayCustomer}</div>
+          </div>`
+          }
+
+          <div style="border: 1px solid #94A3B8; border-radius: 8px; overflow: hidden; background-color: #FFFFFF;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 9.5px; table-layout: fixed; background-color: #FFFFFF; color: #0F172A; font-weight: 400; margin: -1px;">
+              <thead>
+                <tr>
+                  <th style="${thStyle} text-align: center; width: 28px;">#</th>
+                  <th style="${thStyle} text-align: center; width: 68px;">Date</th>
+                  <th style="${thStyle} width: 112px;">Customer</th>
+                  <th style="${thStyle} width: 108px;">Address</th>
+                  <th style="${thStyle} text-align: center; width: 72px;">Mode</th>
+                  <th style="${thStyle} width: 95px;">Transfer To</th>
+                  <th style="${thStyle} text-align: right; width: 82px;">Debit (Dr)</th>
+                  <th style="${thStyle} text-align: right; width: 82px;">Credit (Cr)</th>
+                  <th style="${thStyle} text-align: right; width: 90px;">Balance (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  pageRowsHtml ||
+                  `<tr><td colspan="9" style="${cellStyle} text-align: center; padding: 20px; color: #64748B;">No transaction entries found for the selected period.</td></tr>`
+                }
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="6" style="${totalCellStyle} text-align: right; padding-right: 10px; color: #475569;">Page ${pageIdx + 1} Total (${pageEntries.length})</td>
+                  <td style="${totalCellStyle} text-align: right;">₹ ${pageDeb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td style="${totalCellStyle} text-align: right;">₹ ${pageCred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td style="${totalCellStyle} text-align: right;">
+                    ₹ ${Math.abs(pageNet).toLocaleString('en-IN', { minimumFractionDigits: 2 })} ${pageNet > 0 ? 'Dr' : pageNet < 0 ? 'Cr' : ''}
+                  </td>
+                </tr>
+                ${
+                  isFinalPage
+                    ? `
+                <tr>
+                  <td colspan="6" style="${totalCellStyle} text-align: right; padding-right: 10px; border-top: 1px solid #94A3B8;">Overall Grand Total (${ledgerEntries.length})</td>
+                  <td style="${totalCellStyle} text-align: right; border-top: 1px solid #94A3B8;">₹ ${totalDeb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td style="${totalCellStyle} text-align: right; border-top: 1px solid #94A3B8;">₹ ${totalCred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                  <td style="${totalCellStyle} text-align: right; border-top: 1px solid #94A3B8;">
+                    ₹ ${Math.abs(netBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })} ${netBalance > 0 ? 'Dr' : netBalance < 0 ? 'Cr' : ''}
+                  </td>
+                </tr>`
+                    : ''
+                }
+              </tfoot>
+            </table>
+          </div>
+
+          ${
+            isFinalPage
+              ? `
+          <div style="display: flex; justify-content: space-between; margin-top: 28px; padding: 0 18px; page-break-inside: avoid;">
+            <div style="text-align: center; width: 155px;">
+              <div style="border-top: 1px solid #CBD5E1; margin-bottom: 5px;"></div>
+              <div style="font-size: 8.5px; font-weight: 400; color: #64748B; letter-spacing: 0.04em; text-transform: uppercase;">Customer Verification</div>
+            </div>
+            <div style="text-align: center; width: 155px;">
+              <div style="border-top: 1px solid #CBD5E1; margin-bottom: 5px;"></div>
+              <div style="font-size: 8.5px; font-weight: 400; color: #64748B; letter-spacing: 0.04em; text-transform: uppercase;">Checked & Verified By</div>
+            </div>
+            <div style="text-align: center; width: 155px;">
+              <div style="border-top: 1px solid #CBD5E1; margin-bottom: 5px;"></div>
+              <div style="font-size: 8.5px; font-weight: 400; color: #64748B; letter-spacing: 0.04em; text-transform: uppercase;">Authorized Signatory</div>
+            </div>
+          </div>`
+              : ''
+          }
+        </div>
+      `;
+    })
+    .join('');
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Account Statement - ${displayCustomer}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #FFFFFF; color: #0F172A; font-family: ${fontStack}; font-weight: 400;">
+  ${pagesHtml}
+</body>
+</html>`;
 };
 
 /**

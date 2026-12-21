@@ -244,18 +244,24 @@ export const createCustomer = async (req: Request, res: Response, next: NextFunc
   try {
     const { name, mobile, address, gst, aadhar, state, pan, idCode, avatarLetter, avatarBg, avatarColor } = req.body;
 
+    if (!name || !String(name).trim()) {
+      res.status(400).json({ success: false, error: 'Customer name is required' });
+      return;
+    }
+
+    const trimmedName = String(name).trim();
     const finalIdCode = await getNextCustomerIdCode(idCode);
 
     const customer = await Customer.create({
-      name,
-      mobile,
-      address,
-      gst,
+      name: trimmedName,
+      mobile: mobile ? String(mobile).trim() : '',
+      address: address ? String(address).trim() : '',
+      gst: gst ? String(gst).trim() : '',
       aadhar: aadhar ? String(aadhar).trim() : '',
-      state: state ? String(state).trim() : 'Tamil Nadu',
+      state: state ? String(state).trim() : '',
       pan: pan ? String(pan).trim() : '',
       idCode: finalIdCode,
-      avatarLetter: avatarLetter || (name ? name.trim().charAt(0).toUpperCase() : ''),
+      avatarLetter: avatarLetter || trimmedName.charAt(0).toUpperCase(),
       avatarBg: avatarBg || '#DBEAFE',
       avatarColor: avatarColor || '#0B4DB7',
     });

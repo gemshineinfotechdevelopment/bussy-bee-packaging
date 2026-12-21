@@ -151,6 +151,8 @@ const formatCityAndPincode = (rawAddress?: string): string => {
   return clean;
 };
 
+const ALL_CUSTOMERS_OPTION = { id: 'ALL', name: 'All Customers' };
+
 interface ParticularsPageProps {
   currentUser?: { username: string; role: string } | null;
   initialCustomerName?: string;
@@ -225,16 +227,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     return initialCustomerName || '';
   });
 
-  // Independent Filter state for Account Details and Particular Details (Default to ALL)
+  // Independent Filter state for Account Details and Particular Details (Default to ALL, or selected initialCustomerName)
   const [accountFilterCustomer, setAccountFilterCustomer] = useState<string>(() => {
-    return initialSubTab === 'Account Details' && initialCustomerName && initialCustomerName !== 'ALL'
-      ? initialCustomerName
-      : 'ALL';
+    return initialCustomerName && initialCustomerName !== 'ALL' ? initialCustomerName : 'ALL';
   });
   const [particularFilterCustomer, setParticularFilterCustomer] = useState<string>(() => {
-    return initialSubTab === 'Particular Details' && initialCustomerName && initialCustomerName !== 'ALL'
-      ? initialCustomerName
-      : 'ALL';
+    return initialCustomerName && initialCustomerName !== 'ALL' ? initialCustomerName : 'ALL';
   });
 
   const [accountCustomerInput, setAccountCustomerInput] = useState<string>(() => {
@@ -243,6 +241,35 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   const [particularCustomerInput, setParticularCustomerInput] = useState<string>(() => {
     return particularFilterCustomer && particularFilterCustomer !== 'ALL' ? particularFilterCustomer : 'All Customers';
   });
+
+  const filterCustomerOptions = useMemo(
+    () => [ALL_CUSTOMERS_OPTION, ...customerOptions],
+    [customerOptions]
+  );
+
+  const accountFilterValue = useMemo(() => {
+    if (accountFilterCustomer && accountFilterCustomer !== 'ALL') {
+      return (
+        customerOptions.find((c) => c.name === accountFilterCustomer) || {
+          id: accountFilterCustomer,
+          name: accountFilterCustomer,
+        }
+      );
+    }
+    return null;
+  }, [accountFilterCustomer, customerOptions]);
+
+  const particularFilterValue = useMemo(() => {
+    if (particularFilterCustomer && particularFilterCustomer !== 'ALL') {
+      return (
+        customerOptions.find((c) => c.name === particularFilterCustomer) || {
+          id: particularFilterCustomer,
+          name: particularFilterCustomer,
+        }
+      );
+    }
+    return null;
+  }, [particularFilterCustomer, customerOptions]);
 
   // Subtab 2: Create Particular Form State
   const [caseCount, setCaseCount] = useState<string>('0');
@@ -259,13 +286,23 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   const [companyPhone, setCompanyPhone] = useState<string>(
     () => localStorage.getItem('bussy_bee_company_phone') || ''
   );
-  const [customerAddress, setCustomerAddress] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_addr') || '');
-  const [customerState, setCustomerState] = useState<string>('');
+  const [customerAddress, setCustomerAddress] = useState<string>(() =>
+    initialCustomerName ? localStorage.getItem('bussy_bee_particular_cust_addr') || '' : ''
+  );
+  const [customerState, setCustomerState] = useState<string>(() =>
+    initialCustomerName ? localStorage.getItem('bussy_bee_particular_cust_state') || '' : ''
+  );
   const [transportName, setTransportName] = useState<string>(() => localStorage.getItem('bussy_bee_particular_transport') || '');
   const [lrNo, setLrNo] = useState<string>(() => localStorage.getItem('bussy_bee_particular_lr_no') || '');
-  const [customerPhone, setCustomerPhone] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_phone') || '');
-  const [customerGst, setCustomerGst] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_gst') || '');
-  const [customerPan, setCustomerPan] = useState<string>(() => localStorage.getItem('bussy_bee_particular_cust_pan') || '');
+  const [customerPhone, setCustomerPhone] = useState<string>(() =>
+    initialCustomerName ? localStorage.getItem('bussy_bee_particular_cust_phone') || '' : ''
+  );
+  const [customerGst, setCustomerGst] = useState<string>(() =>
+    initialCustomerName ? localStorage.getItem('bussy_bee_particular_cust_gst') || '' : ''
+  );
+  const [customerPan, setCustomerPan] = useState<string>(() =>
+    initialCustomerName ? localStorage.getItem('bussy_bee_particular_cust_pan') || '' : ''
+  );
   const [billNo, setBillNo] = useState<string>('');
   const [tax, setTax] = useState<string>('');
   const [taxPercent, setTaxPercent] = useState<string>('');
@@ -422,28 +459,30 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   if (initialCustomerName !== prevInitialCustomerProp) {
     setPrevInitialCustomerProp(initialCustomerName);
     if (!editingParticularId) {
-      if (initialCustomerName) {
+      if (initialCustomerName && initialCustomerName !== 'ALL') {
         setCurrentCustomerName(initialCustomerName);
-        if (initialSubTab === 'Account Details') {
-          setAccountFilterCustomer(initialCustomerName);
-          setAccountCustomerInput(initialCustomerName !== 'ALL' ? initialCustomerName : 'All Customers');
-        } else if (initialSubTab === 'Particular Details') {
-          setParticularFilterCustomer(initialCustomerName);
-          setParticularCustomerInput(initialCustomerName !== 'ALL' ? initialCustomerName : 'All Customers');
-        }
+        setAccountFilterCustomer(initialCustomerName);
+        setAccountCustomerInput(initialCustomerName);
+        setParticularFilterCustomer(initialCustomerName);
+        setParticularCustomerInput(initialCustomerName);
         setAddCreditCustomerName(initialCustomerName);
         const match = customerOptions.find((c) => c.name === initialCustomerName);
         if (match) {
           setSelectedCustomerId(match.id);
-          if (match.address) setCustomerAddress(match.address);
-          if (match.mobile) setCustomerPhone(match.mobile);
-          if (match.gst || match.aadhar || match.pan) setCustomerGst(match.gst || match.aadhar || match.pan || '');
-          if (match.state) setCustomerState(match.state);
+          setCustomerAddress(match.address || '');
+          setCustomerPhone(match.mobile || '');
+          setCustomerGst(match.gst || match.aadhar || match.pan || '');
+          setCustomerState(match.state || '');
+          setCustomerPan(match.pan || '');
         }
       } else {
         setCurrentCustomerName('');
         setAddCreditCustomerName('');
         setSelectedCustomerId('');
+        setAccountFilterCustomer('ALL');
+        setAccountCustomerInput('All Customers');
+        setParticularFilterCustomer('ALL');
+        setParticularCustomerInput('All Customers');
         setCustomerAddress('');
         setCustomerPhone('');
         setCustomerGst('');
@@ -739,6 +778,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       alert('Please select a customer first');
       return;
     }
+    if (currentCustomerName) {
+      setAccountFilterCustomer(currentCustomerName);
+      setAccountCustomerInput(currentCustomerName);
+      setParticularFilterCustomer(currentCustomerName);
+      setParticularCustomerInput(currentCustomerName);
+    }
     setActiveSubTab('Create Particular');
   };
 
@@ -1015,10 +1060,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       setLrNo('');
       localStorage.removeItem('bussy_bee_particular_transport');
       localStorage.removeItem('bussy_bee_particular_lr_no');
+      const nextFilter = currentCustomerName && currentCustomerName.trim() ? currentCustomerName.trim() : 'ALL';
+      setParticularFilterCustomer(nextFilter);
+      setParticularCustomerInput(nextFilter !== 'ALL' ? nextFilter : 'All Customers');
       fetchAccounts(accountFilterCustomer);
-      fetchParticulars('ALL');
-      setParticularFilterCustomer('ALL');
-      setParticularCustomerInput('All Customers');
+      fetchParticulars(nextFilter);
 
       setActiveSubTab('Particular Details');
 
@@ -1357,8 +1403,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
 
   const handleShareLedgerWhatsApp = async () => {
     try {
-      const cust = accountFilterCustomer && accountFilterCustomer !== 'ALL' ? accountFilterCustomer : currentCustomerName;
-      const targetCustomer = customerOptions.find((c) => c.name.toLowerCase() === (cust || '').toLowerCase());
+      const cust =
+        accountFilterCustomer && accountFilterCustomer !== 'ALL'
+          ? accountFilterCustomer
+          : currentCustomerName || 'All Customers';
+      const targetCustomer = customerOptions.find((c) => c.name.toLowerCase() === cust.toLowerCase());
       const res = await shareLedgerOnWhatsApp(cust, sortedAccountDetails, undefined, undefined, targetCustomer?.mobile);
       if (res?.notConnected) {
         setWaConnectOpen(true);
@@ -1953,24 +2002,45 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                       setSelectedCustomerId(val.id);
                       setCurrentCustomerName(val.name);
                       setAddCreditCustomerName(val.name);
+                      setAccountFilterCustomer(val.name);
+                      setAccountCustomerInput(val.name);
+                      setParticularFilterCustomer(val.name);
+                      setParticularCustomerInput(val.name);
                       setCustomerAddress(val.address || '');
                       setCustomerPhone(val.mobile || '');
-                      setCustomerGst(val.gst || '');
+                      setCustomerGst(val.gst || val.aadhar || val.pan || '');
+                      setCustomerState(val.state || '');
+                      setCustomerPan(val.pan || '');
                       localStorage.setItem('bussy_bee_active_customer', val.name);
                       if (val.address) localStorage.setItem('bussy_bee_particular_cust_addr', val.address);
+                      else localStorage.removeItem('bussy_bee_particular_cust_addr');
                       if (val.mobile) localStorage.setItem('bussy_bee_particular_cust_phone', val.mobile);
-                      if (val.gst) localStorage.setItem('bussy_bee_particular_cust_gst', val.gst);
+                      else localStorage.removeItem('bussy_bee_particular_cust_phone');
+                      if (val.gst || val.aadhar || val.pan) localStorage.setItem('bussy_bee_particular_cust_gst', val.gst || val.aadhar || val.pan || '');
+                      else localStorage.removeItem('bussy_bee_particular_cust_gst');
+                      if (val.state) localStorage.setItem('bussy_bee_particular_cust_state', val.state);
+                      else localStorage.removeItem('bussy_bee_particular_cust_state');
+                      if (val.pan) localStorage.setItem('bussy_bee_particular_cust_pan', val.pan);
+                      else localStorage.removeItem('bussy_bee_particular_cust_pan');
                     } else {
                       setSelectedCustomerId('');
                       setCurrentCustomerName('');
                       setAddCreditCustomerName('');
+                      setAccountFilterCustomer('ALL');
+                      setAccountCustomerInput('All Customers');
+                      setParticularFilterCustomer('ALL');
+                      setParticularCustomerInput('All Customers');
                       setCustomerAddress('');
                       setCustomerPhone('');
                       setCustomerGst('');
+                      setCustomerState('');
+                      setCustomerPan('');
                       localStorage.removeItem('bussy_bee_active_customer');
                       localStorage.removeItem('bussy_bee_particular_cust_addr');
                       localStorage.removeItem('bussy_bee_particular_cust_phone');
                       localStorage.removeItem('bussy_bee_particular_cust_gst');
+                      localStorage.removeItem('bussy_bee_particular_cust_state');
+                      localStorage.removeItem('bussy_bee_particular_cust_pan');
                     }
                   }}
                   renderInput={(params) => (
@@ -2227,6 +2297,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                       if (val) {
                         setSelectedCustomerId(val.id);
                         setAddCreditCustomerName(val.name);
+                        if (!editingParticularId) {
+                          setAccountFilterCustomer(val.name);
+                          setAccountCustomerInput(val.name);
+                          setParticularFilterCustomer(val.name);
+                          setParticularCustomerInput(val.name);
+                        }
                         setCustomerAddress(val.address || '');
                         setCustomerPhone(val.mobile || '');
                         setCustomerGst(val.gst || val.aadhar || val.pan || '');
@@ -2239,6 +2315,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                         if (val.pan) localStorage.setItem('bussy_bee_particular_cust_pan', val.pan);
                       } else {
                         setSelectedCustomerId('');
+                        if (!editingParticularId) {
+                          setAccountFilterCustomer('ALL');
+                          setAccountCustomerInput('All Customers');
+                          setParticularFilterCustomer('ALL');
+                          setParticularCustomerInput('All Customers');
+                        }
                         setCustomerAddress('');
                         setCustomerPhone('');
                         setCustomerGst('');
@@ -3663,31 +3745,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   size="small"
                   openOnFocus
                   autoHighlight
-                  options={[{ id: 'ALL', name: 'All Customers' }, ...customerOptions]}
+                  clearOnBlur={false}
+                  options={filterCustomerOptions}
                   getOptionLabel={(option) => (typeof option === 'string' ? option : option.name || '')}
                   isOptionEqualToValue={(option, val) => {
                     const optName = typeof option === 'string' ? option : option.name;
                     const valName = typeof val === 'string' ? val : val.name;
                     return optName === valName;
                   }}
-                  value={
-                    accountFilterCustomer && accountFilterCustomer !== 'ALL'
-                      ? customerOptions.find((c) => c.name === accountFilterCustomer) || { id: accountFilterCustomer, name: accountFilterCustomer }
-                      : { id: 'ALL', name: 'All Customers' }
-                  }
+                  value={accountFilterValue}
                   inputValue={accountCustomerInput}
                   onInputChange={(_, newInputValue, reason) => {
-                    if (reason === 'input') {
+                    if (reason === 'input' || reason === 'reset') {
                       setAccountCustomerInput(newInputValue);
-                    } else if (reason === 'reset') {
-                      const curName = accountFilterCustomer && accountFilterCustomer !== 'ALL'
-                        ? accountFilterCustomer
-                        : 'All Customers';
-                      setAccountCustomerInput(newInputValue || curName);
                     } else if (reason === 'clear') {
                       setAccountCustomerInput('');
-                      setAccountFilterCustomer('ALL');
-                      fetchAccounts('ALL');
                     }
                   }}
                   filterOptions={(options, state) => {
@@ -3700,8 +3772,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                       return name && name.toLowerCase().includes(query);
                     });
                   }}
-                  onChange={(_, val) => {
-                    const selectedName = val ? (val.id === 'ALL' ? 'ALL' : val.name) : 'ALL';
+                  onChange={(_, val, reason) => {
+                    if (reason === 'clear' || !val) {
+                      setAccountFilterCustomer('ALL');
+                      setAccountCustomerInput('');
+                      fetchAccounts('ALL');
+                      return;
+                    }
+                    const selectedName = val.id === 'ALL' ? 'ALL' : val.name;
                     setAccountFilterCustomer(selectedName);
                     setAccountCustomerInput(selectedName !== 'ALL' ? selectedName : 'All Customers');
                     fetchAccounts(selectedName);
@@ -3711,17 +3789,15 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     <TextField
                       {...params}
                       placeholder="Filter Customer..."
-                      onClick={() => {
-                        if (accountCustomerInput === 'All Customers') {
-                          setAccountCustomerInput('');
-                        }
-                      }}
                       onFocus={(e) => {
-                        if (accountCustomerInput === 'All Customers') {
-                          setAccountCustomerInput('');
-                        } else {
-                          (e.target as HTMLInputElement)?.select?.();
-                        }
+                        (e.target as HTMLInputElement)?.select?.();
+                      }}
+                      onBlur={() => {
+                        const fallback =
+                          accountFilterCustomer && accountFilterCustomer !== 'ALL'
+                            ? accountFilterCustomer
+                            : 'All Customers';
+                        setAccountCustomerInput(fallback);
                       }}
                       sx={{
                         backgroundColor: '#FFFFFF',
@@ -4129,31 +4205,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                 size="small"
                 openOnFocus
                 autoHighlight
-                options={[{ id: 'ALL', name: 'All Customers' }, ...customerOptions]}
+                clearOnBlur={false}
+                options={filterCustomerOptions}
                 getOptionLabel={(option) => (typeof option === 'string' ? option : option.name || '')}
                 isOptionEqualToValue={(option, val) => {
                   const optName = typeof option === 'string' ? option : option.name;
                   const valName = typeof val === 'string' ? val : val.name;
                   return optName === valName;
                 }}
-                value={
-                  particularFilterCustomer && particularFilterCustomer !== 'ALL'
-                    ? customerOptions.find((c) => c.name === particularFilterCustomer) || { id: particularFilterCustomer, name: particularFilterCustomer }
-                    : { id: 'ALL', name: 'All Customers' }
-                }
+                value={particularFilterValue}
                 inputValue={particularCustomerInput}
                 onInputChange={(_, newInputValue, reason) => {
-                  if (reason === 'input') {
+                  if (reason === 'input' || reason === 'reset') {
                     setParticularCustomerInput(newInputValue);
-                  } else if (reason === 'reset') {
-                    const curName = particularFilterCustomer && particularFilterCustomer !== 'ALL'
-                      ? particularFilterCustomer
-                      : 'All Customers';
-                    setParticularCustomerInput(newInputValue || curName);
                   } else if (reason === 'clear') {
                     setParticularCustomerInput('');
-                    setParticularFilterCustomer('ALL');
-                    fetchParticulars('ALL');
                   }
                 }}
                 filterOptions={(options, state) => {
@@ -4166,8 +4232,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     return name && name.toLowerCase().includes(query);
                   });
                 }}
-                onChange={(_, val) => {
-                  const selectedName = val ? (val.id === 'ALL' ? 'ALL' : val.name) : 'ALL';
+                onChange={(_, val, reason) => {
+                  if (reason === 'clear' || !val) {
+                    setParticularFilterCustomer('ALL');
+                    setParticularCustomerInput('');
+                    fetchParticulars('ALL');
+                    return;
+                  }
+                  const selectedName = val.id === 'ALL' ? 'ALL' : val.name;
                   setParticularFilterCustomer(selectedName);
                   setParticularCustomerInput(selectedName !== 'ALL' ? selectedName : 'All Customers');
                   fetchParticulars(selectedName);
@@ -4177,17 +4249,15 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   <TextField
                     {...params}
                     placeholder="Filter Customer..."
-                    onClick={() => {
-                      if (particularCustomerInput === 'All Customers') {
-                        setParticularCustomerInput('');
-                      }
-                    }}
                     onFocus={(e) => {
-                      if (particularCustomerInput === 'All Customers') {
-                        setParticularCustomerInput('');
-                      } else {
-                        (e.target as HTMLInputElement)?.select?.();
-                      }
+                      (e.target as HTMLInputElement)?.select?.();
+                    }}
+                    onBlur={() => {
+                      const fallback =
+                        particularFilterCustomer && particularFilterCustomer !== 'ALL'
+                          ? particularFilterCustomer
+                          : 'All Customers';
+                      setParticularCustomerInput(fallback);
                     }}
                     sx={{
                       backgroundColor: '#FFFFFF',

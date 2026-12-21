@@ -1,13 +1,13 @@
 import html2pdf from 'html2pdf.js';
 import {
   generateBillHtml,
-  generateLedgerStatementHtml,
+  generateLedgerWhatsAppPdfHtml,
   generateParticularsListPrintHtml,
   generateCustomerListPrintHtml,
 } from './printUtils';
 import type { BillPrintData } from '../components/BillPrintTemplate';
 import { formatStateName } from './billFormatters';
-import { ParticularsApi, WhatsAppApi } from '../services/api';
+import { ParticularsApi, SettingsApi, WhatsAppApi } from '../services/api';
 
 const blobToBase64DataUrl = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -354,7 +354,7 @@ Customer: *${bill.customerName || '-'}*${custAddr ? ` (${custAddr})` : ''}${stat
 ${itemsText}
 ----------------------------------------
 Subtotal: ₹${subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-${discountAmt > 0 ? `${discountLabel}: -₹${discountAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${packingAmt > 0 ? `${packingLabel}: +₹${packingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${taxAmt > 0 ? `GST: +₹${taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${Math.abs(roundOffDiff) > 0.001 ? `Round Off: ${roundOffDiff >= 0 ? `+₹${roundOffDiff.toFixed(2)}` : `-₹${Math.abs(roundOffDiff).toFixed(2)}`}\n` : ''}*NET TOTAL: ₹${formattedTotal}*
+${discountAmt > 0 ? `${discountLabel}: -₹${discountAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${packingAmt > 0 ? `${packingLabel}: +₹${packingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${taxAmt > 0 ? `Tax: +₹${taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\n` : ''}${Math.abs(roundOffDiff) > 0.001 ? `Round Off: ${roundOffDiff >= 0 ? `+₹${roundOffDiff.toFixed(2)}` : `-₹${Math.abs(roundOffDiff).toFixed(2)}`}\n` : ''}*NET TOTAL: ₹${formattedTotal}*
 ----------------------------------------
 _Please find the detailed Estimate Bill PDF attached below._
 *${compHeader}*`;
@@ -405,8 +405,27 @@ export const shareLedgerOnWhatsApp = async (
 _Generated on ${new Date().toLocaleDateString('en-GB')}_
 *Bussy Bee*`;
 
+  let companyName =
+    (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_name') : null) || '';
+  if (!companyName.trim()) {
+    try {
+      const settingsRes = await SettingsApi.getSettings();
+      if (settingsRes?.companyName) {
+        companyName = settingsRes.companyName;
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('bussy_bee_company_name', settingsRes.companyName);
+        }
+      }
+    } catch {}
+  }
+
   const rangeLabel = fromDate || toDate ? `${fromDate || ''} - ${toDate || ''}` : undefined;
-  const html = generateLedgerStatementHtml(customerName, accountDetails, rangeLabel);
+  const html = generateLedgerWhatsAppPdfHtml(
+    customerName,
+    accountDetails,
+    rangeLabel,
+    companyName || 'Sri Shanmuga Traders'
+  );
   return await shareToWhatsApp({
     title: `Account Statement - ${customerName}`,
     text,

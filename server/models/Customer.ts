@@ -6,9 +6,9 @@ export interface ICustomer extends Document {
   avatarLetter?: string;
   avatarBg?: string;
   avatarColor?: string;
-  address: string;
-  mobile: string;
-  gst: string;
+  address?: string;
+  mobile?: string;
+  gst?: string;
   aadhar?: string;
   state?: string;
   pan?: string;
@@ -23,11 +23,11 @@ const CustomerSchema: Schema = new Schema(
     avatarLetter: { type: String, trim: true },
     avatarBg: { type: String, default: '#DBEAFE' },
     avatarColor: { type: String, default: '#0B4DB7' },
-    address: { type: String, required: true, trim: true },
-    mobile: { type: String, required: true, trim: true },
-    gst: { type: String, required: true, trim: true },
+    address: { type: String, default: '', trim: true },
+    mobile: { type: String, default: '', trim: true },
+    gst: { type: String, default: '', trim: true },
     aadhar: { type: String, default: '', trim: true },
-    state: { type: String, default: 'Tamil Nadu', trim: true },
+    state: { type: String, default: '', trim: true },
     pan: { type: String, default: '', trim: true },
   },
   { timestamps: true }

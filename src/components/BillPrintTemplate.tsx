@@ -102,10 +102,6 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
     setTraderAddress(val);
     onUpdateTraderInfo?.({ traderName, traderAddress: val, traderGst, traderPhone });
   };
-  const handleGstChange = (val: string) => {
-    setTraderGst(val);
-    onUpdateTraderInfo?.({ traderName, traderAddress, traderGst: val, traderPhone });
-  };
 
   // Calculate Subtotal from Products or bill.amount
   const prodSubtotal = (bill.products || []).reduce((acc, p) => {
@@ -162,6 +158,8 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
   const calculatedTotal = Math.max(0, subtotal - discountAmt + packingAmt + taxAmt);
   const roundedTotalNum = Math.round(calculatedTotal);
   const roundOffDiff = roundedTotalNum - calculatedTotal;
+  const formattedSubtotal = subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const formattedTax = taxAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const formattedTotal = roundedTotalNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const totalQuantity = (bill.products || []).reduce((acc, p) => {
@@ -176,61 +174,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
     ? bill.caseCount
     : (bill.products || []).reduce((acc, p) => acc + (parseFloat(String(p.quantity)) || 0), 0);
 
-  // Taxable Value & GST Calculation
-  const totalTaxableValue = Math.max(0, subtotal - discountAmt);
-
-  // Group products by HSN/SAC
-  const hsnMap: { [key: string]: { hsn: string; amount: number } } = {};
-  const products = bill.products && bill.products.length > 0 ? bill.products : [];
-
-  if (products.length > 0) {
-    products.forEach((p) => {
-      const hsnKey = p.hsn && p.hsn.trim() !== '' ? p.hsn.trim() : '4819';
-      const pAmt = parseFloat(String(p.amount).replace(/,/g, '')) || 0;
-      if (!hsnMap[hsnKey]) {
-        hsnMap[hsnKey] = { hsn: hsnKey, amount: 0 };
-      }
-      hsnMap[hsnKey].amount += pAmt;
-    });
-  } else {
-    hsnMap['4819'] = { hsn: '4819', amount: subtotal };
-  }
-
-  const hsnEntries = Object.values(hsnMap);
-  const totalProdSum = hsnEntries.reduce((s, e) => s + e.amount, 0) || 1;
-
-  const gstGroups = hsnEntries.map((entry) => {
-    const proportion = entry.amount / totalProdSum;
-    const groupTaxable = totalTaxableValue * proportion;
-    const groupTax = taxAmt * proportion;
-    const cgstAmt = groupTax / 2;
-    const sgstAmt = groupTax / 2;
-    const totalGroupTax = cgstAmt + sgstAmt;
-
-    const ratePercent = groupTaxable > 0 ? (groupTax / groupTaxable) * 100 : 0;
-    const cgstRate = (ratePercent / 2).toFixed(1).replace(/\.0$/, '');
-    const sgstRate = (ratePercent / 2).toFixed(1).replace(/\.0$/, '');
-
-    return {
-      hsn: entry.hsn,
-      taxableValue: groupTaxable,
-      cgstRate: cgstRate === '0' && taxAmt > 0 ? '2.5' : cgstRate,
-      cgstAmount: cgstAmt,
-      sgstRate: sgstRate === '0' && taxAmt > 0 ? '2.5' : sgstRate,
-      sgstAmount: sgstAmt,
-      totalTax: totalGroupTax,
-    };
-  });
-
-  const totalCgstAmount = taxAmt / 2;
-  const totalSgstAmount = taxAmt / 2;
-  const totalGstAmount = taxAmt;
-
-  const effectiveCgstRate = gstGroups[0]?.cgstRate || '2.5';
-  const effectiveSgstRate = gstGroups[0]?.sgstRate || '2.5';
-
   const custAddr = bill.customerAddress && bill.customerAddress.trim() ? bill.customerAddress.trim() : '-';
-  const custGst = bill.customerGst && bill.customerGst.trim() ? bill.customerGst.trim() : '';
 
   // Formatted bill number for invoice (e.g. 109 or #109)
   const displayBillNo = bill.billNo || '-';
@@ -254,43 +198,7 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
         flexDirection: 'column',
       }}
     >
-      {/* 1. Top Title Bar matching photo */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '4px 10px',
-          borderBottom: '1px solid #000000',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ width: '160px' }}></div>
-        <div
-          style={{
-            fontSize: '15px',
-            fontWeight: 'bold',
-            textAlign: 'center',
-            letterSpacing: '0.04em',
-          }}
-        >
-          Estimate
-        </div>
-        <div
-          style={{
-            fontSize: '10px',
-            fontStyle: 'italic',
-            fontWeight: 'bold',
-            color: '#333333',
-            width: '160px',
-            textAlign: 'right',
-          }}
-        >
-          (ORIGINAL FOR RECIPIENT)
-        </div>
-      </div>
-
-      {/* 2. Top Header Grid: Left (Company Details + Consignee/Buyer) | Right (Invoice Metadata Grid) */}
+      {/* Top Header Grid: Left (Company Details + Consignee/Buyer) | Right (Invoice Metadata Grid) */}
       <div style={{ display: 'flex', borderBottom: '1px solid #000000', flexShrink: 0 }}>
         {/* Left Column (50% Width) */}
         <div style={{ width: '50%', borderRight: '1px solid #000000', display: 'flex', flexDirection: 'column' }}>
@@ -342,27 +250,6 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
                 }}
               />
               <div style={{ fontSize: '11px' }}>
-                <span style={{ fontWeight: 'bold' }}>GSTIN/UIN: </span>
-                <input
-                  type="text"
-                  value={traderGst}
-                  onChange={(e) => handleGstChange(e.target.value)}
-                  placeholder="GSTIN"
-                  title="GSTIN"
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 'bold',
-                    color: '#000000',
-                    border: 'none',
-                    backgroundColor: 'transparent',
-                    outline: 'none',
-                    width: '140px',
-                    fontFamily: 'inherit',
-                    padding: 0,
-                  }}
-                />
-              </div>
-              <div style={{ fontSize: '11px' }}>
                 <span style={{ fontWeight: 'bold' }}>State Name : </span>
                 <span>{formatStateName(traderState)}</span>
               </div>
@@ -382,12 +269,6 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
               <span style={{ fontWeight: 'bold' }}>State Name</span>
               <span> &nbsp;:&nbsp; {formatStateName(bill.customerState)}</span>
             </div>
-            {custGst && custGst !== '-' && (
-              <div style={{ fontSize: '11px', marginTop: '1px' }}>
-                <span style={{ fontWeight: 'bold' }}>GSTIN/UIN</span>
-                <span> &nbsp;:&nbsp; {custGst}</span>
-              </div>
-            )}
           </div>
 
           {/* Buyer (Bill to) */}
@@ -403,12 +284,6 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
               <span style={{ fontWeight: 'bold' }}>State Name</span>
               <span> &nbsp;:&nbsp; {formatStateName(bill.customerState)}</span>
             </div>
-            {custGst && custGst !== '-' && (
-              <div style={{ fontSize: '11px', marginTop: '1px' }}>
-                <span style={{ fontWeight: 'bold' }}>GSTIN/UIN</span>
-                <span> &nbsp;:&nbsp; {custGst}</span>
-              </div>
-            )}
           </div>
         </div>
 
@@ -533,36 +408,6 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
                     <div style={{ fontWeight: 'bold', textTransform: 'uppercase', fontSize: '12px' }}>
                       {item.particular || '-'}
                     </div>
-                    {/* CGST, SGST, ROUND OFF listed beneath the item name as in Image 2 */}
-                    {idx === (bill.products.length - 1) && (
-                      <div style={{ marginTop: '14px', fontStyle: 'italic', fontSize: '11px', fontWeight: 'bold' }}>
-                        {taxAmt > 0 && (
-                          <>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', paddingRight: '20px' }}>
-                              <span>CGST-{effectiveCgstRate}%</span>
-                            </div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', paddingRight: '20px', marginTop: '2px' }}>
-                              <span>SGST-{effectiveSgstRate}%</span>
-                            </div>
-                          </>
-                        )}
-                        {packingAmt > 0 && (
-                          <div style={{ display: 'flex', justifyContent: 'space-between', paddingRight: '20px', marginTop: '2px' }}>
-                            <span>{packingLabel}</span>
-                          </div>
-                        )}
-                        {discountAmt > 0 && (
-                          <div style={{ display: 'flex', justifyContent: 'space-between', paddingRight: '20px', marginTop: '2px', color: '#DC2626' }}>
-                            <span>{discountLabel}</span>
-                          </div>
-                        )}
-                        {Math.abs(roundOffDiff) > 0.001 && (
-                          <div style={{ display: 'flex', justifyContent: 'space-between', paddingRight: '20px', marginTop: '2px' }}>
-                            <span>ROUND OFF</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </td>
                   <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '6px 4px', verticalAlign: 'top' }}>
                     {item.hsn && item.hsn.trim() !== '' ? item.hsn.trim() : '4819'}
@@ -572,37 +417,12 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
                   </td>
                   <td style={{ borderRight: '1px solid #000000', textAlign: 'right', padding: '6px 6px', verticalAlign: 'top' }}>
                     <div>{(parseFloat(String(item.rate)) || 0).toFixed(2)}</div>
-                    {idx === (bill.products.length - 1) && taxAmt > 0 && (
-                      <div style={{ marginTop: '14px', fontSize: '11px' }}>
-                        <div>{effectiveCgstRate} %</div>
-                        <div style={{ marginTop: '2px' }}>{effectiveSgstRate} %</div>
-                      </div>
-                    )}
                   </td>
                   <td style={{ borderRight: '1px solid #000000', textAlign: 'center', padding: '6px 4px', verticalAlign: 'top' }}>
                     <div>{unit}</div>
                   </td>
                   <td style={{ textAlign: 'right', padding: '6px 8px', verticalAlign: 'top', fontWeight: 'bold' }}>
                     <div>{numAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                    {idx === (bill.products.length - 1) && (
-                      <div style={{ marginTop: '14px', fontSize: '11px', fontWeight: 'bold' }}>
-                        {taxAmt > 0 && (
-                          <>
-                            <div>{totalCgstAmount.toFixed(2)}</div>
-                            <div style={{ marginTop: '2px' }}>{totalSgstAmount.toFixed(2)}</div>
-                          </>
-                        )}
-                        {packingAmt > 0 && (
-                          <div style={{ marginTop: '2px' }}>{packingAmt.toFixed(2)}</div>
-                        )}
-                        {discountAmt > 0 && (
-                          <div style={{ marginTop: '2px', color: '#DC2626' }}>-{discountAmt.toFixed(2)}</div>
-                        )}
-                        {Math.abs(roundOffDiff) > 0.001 && (
-                          <div style={{ marginTop: '2px' }}>{roundOffDiff >= 0 ? `+${roundOffDiff.toFixed(2)}` : roundOffDiff.toFixed(2)}</div>
-                        )}
-                      </div>
-                    )}
                   </td>
                 </tr>
               );
@@ -641,18 +461,86 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
             <col style={{ width: '12%' }} />
           </colgroup>
           <tfoot>
-            {/* Total Row */}
-            <tr style={{ fontWeight: 'bold' }}>
-              <td colSpan={2} style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', padding: '6px 8px', textAlign: 'right' }}>
-                Total
+            {/* Product Amount Row */}
+            <tr>
+              <td colSpan={2} style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000', padding: '5px 8px', textAlign: 'right', fontWeight: 'bold' }}>
+                Product Amount
               </td>
-              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
-              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', textAlign: 'right', padding: '6px 6px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+              <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000', textAlign: 'right', padding: '5px 6px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
                 {totalQuantity} {primaryUnit}
               </td>
+              <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', textAlign: 'right', padding: '5px 8px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                ₹ {formattedSubtotal}
+              </td>
+            </tr>
+            {discountAmt > 0 && (
+              <tr>
+                <td colSpan={2} style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000', padding: '4px 8px', textAlign: 'right', fontWeight: 'bold' }}>
+                  {discountLabel}
+                </td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', textAlign: 'right', padding: '4px 8px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                  -₹ {discountAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </td>
+              </tr>
+            )}
+            {packingAmt > 0 && (
+              <tr>
+                <td colSpan={2} style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000', padding: '4px 8px', textAlign: 'right', fontWeight: 'bold' }}>
+                  {packingLabel}
+                </td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', textAlign: 'right', padding: '4px 8px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                  ₹ {packingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </td>
+              </tr>
+            )}
+            {/* Tax Row */}
+            <tr>
+              <td colSpan={2} style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000', padding: '5px 8px', textAlign: 'right', fontWeight: 'bold' }}>
+                Tax
+              </td>
+              <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', textAlign: 'right', padding: '5px 8px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                ₹ {formattedTax}
+              </td>
+            </tr>
+            {Math.abs(roundOffDiff) > 0.001 && (
+              <tr>
+                <td colSpan={2} style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000', padding: '4px 8px', textAlign: 'right', fontWeight: 'bold' }}>
+                  Round Off
+                </td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+                <td style={{ borderTop: '1px solid #000000', textAlign: 'right', padding: '4px 8px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                  {roundOffDiff >= 0 ? `+₹ ${roundOffDiff.toFixed(2)}` : `-₹ ${Math.abs(roundOffDiff).toFixed(2)}`}
+                </td>
+              </tr>
+            )}
+            {/* Grand Total Row */}
+            <tr style={{ fontWeight: 'bold' }}>
+              <td colSpan={2} style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000', padding: '6px 8px', textAlign: 'right', fontSize: '12px' }}>
+                Grand Total
+              </td>
               <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
               <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
-              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', textAlign: 'right', padding: '6px 8px', fontWeight: 'bold', fontSize: '12px', whiteSpace: 'nowrap' }}>
+              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', borderRight: '1px solid #000000' }}></td>
+              <td style={{ borderTop: '1px solid #000000', borderBottom: '1px solid #000000', textAlign: 'right', padding: '6px 8px', fontWeight: 'bold', fontSize: '12.5px', whiteSpace: 'nowrap' }}>
                 ₹ {formattedTotal}
               </td>
             </tr>
@@ -673,82 +561,6 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
         <div style={{ fontSize: '12.5px', fontWeight: 'bold', marginTop: '2px' }}>
           {numberToWords(roundedTotalNum)}
         </div>
-      </div>
-
-      {/* 5. Tax Breakdown Table matching photo */}
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', borderBottom: '1px solid #000000' }}>
-        <thead>
-          <tr style={{ borderBottom: '1px solid #000000' }}>
-            <th rowSpan={2} style={{ width: '15%', borderRight: '1px solid #000000', padding: '4px', textAlign: 'center', fontSize: '10.5px' }}>
-              HSN/SAC
-            </th>
-            <th rowSpan={2} style={{ width: '15%', borderRight: '1px solid #000000', padding: '4px 6px', textAlign: 'right', fontSize: '10.5px' }}>
-              Taxable<br />Value
-            </th>
-            <th colSpan={2} style={{ width: '25%', borderRight: '1px solid #000000', padding: '3px', textAlign: 'center', fontSize: '10.5px', borderBottom: '1px solid #000000' }}>
-              CGST
-            </th>
-            <th colSpan={2} style={{ width: '25%', borderRight: '1px solid #000000', padding: '3px', textAlign: 'center', fontSize: '10.5px', borderBottom: '1px solid #000000' }}>
-              SGST/UTGST
-            </th>
-            <th rowSpan={2} style={{ width: '20%', padding: '4px 6px', textAlign: 'right', fontSize: '10.5px' }}>
-              Total<br />Tax Amount
-            </th>
-          </tr>
-          <tr style={{ borderBottom: '1px solid #000000' }}>
-            <th style={{ width: '10%', borderRight: '1px solid #000000', padding: '3px', textAlign: 'center', fontSize: '10px' }}>Rate</th>
-            <th style={{ width: '15%', borderRight: '1px solid #000000', padding: '3px 6px', textAlign: 'right', fontSize: '10px' }}>Amount</th>
-            <th style={{ width: '10%', borderRight: '1px solid #000000', padding: '3px', textAlign: 'center', fontSize: '10px' }}>Rate</th>
-            <th style={{ width: '15%', borderRight: '1px solid #000000', padding: '3px 6px', textAlign: 'right', fontSize: '10px' }}>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {gstGroups.map((g, idx) => (
-            <tr key={idx}>
-              <td style={{ borderRight: '1px solid #000000', padding: '4px', textAlign: 'center' }}>{g.hsn}</td>
-              <td style={{ borderRight: '1px solid #000000', padding: '4px 6px', textAlign: 'right' }}>
-                {g.taxableValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </td>
-              <td style={{ borderRight: '1px solid #000000', padding: '4px', textAlign: 'center' }}>{g.cgstRate}%</td>
-              <td style={{ borderRight: '1px solid #000000', padding: '4px 6px', textAlign: 'right' }}>
-                {g.cgstAmount.toFixed(2)}
-              </td>
-              <td style={{ borderRight: '1px solid #000000', padding: '4px', textAlign: 'center' }}>{g.sgstRate}%</td>
-              <td style={{ borderRight: '1px solid #000000', padding: '4px 6px', textAlign: 'right' }}>
-                {g.sgstAmount.toFixed(2)}
-              </td>
-              <td style={{ padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>
-                {g.totalTax.toFixed(2)}
-              </td>
-            </tr>
-          ))}
-          {/* Total row of GST table */}
-          <tr style={{ borderTop: '1px solid #000000', fontWeight: 'bold' }}>
-            <td style={{ borderRight: '1px solid #000000', padding: '4px', textAlign: 'right' }}>Total</td>
-            <td style={{ borderRight: '1px solid #000000', padding: '4px 6px', textAlign: 'right' }}>
-              {totalTaxableValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </td>
-            <td style={{ borderRight: '1px solid #000000' }}></td>
-            <td style={{ borderRight: '1px solid #000000', padding: '4px 6px', textAlign: 'right' }}>
-              {totalCgstAmount.toFixed(2)}
-            </td>
-            <td style={{ borderRight: '1px solid #000000' }}></td>
-            <td style={{ borderRight: '1px solid #000000', padding: '4px 6px', textAlign: 'right' }}>
-              {totalSgstAmount.toFixed(2)}
-            </td>
-            <td style={{ padding: '4px 6px', textAlign: 'right', fontWeight: 'bold' }}>
-              {totalGstAmount.toFixed(2)}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      {/* Tax Amount (in words) matching photo */}
-      <div style={{ padding: '4px 10px', fontSize: '11px', borderBottom: '1px solid #000000' }}>
-        <span style={{ color: '#444444' }}>Tax Amount (in words) : </span>
-        <strong style={{ textTransform: 'capitalize' }}>
-          {numberToWords(totalGstAmount).replace(/^INR /, 'INR ')}
-        </strong>
       </div>
 
       {/* 6. Declaration & Signatures (NO BANK DETAILS per user request!) */}
