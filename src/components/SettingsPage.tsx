@@ -110,9 +110,11 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
         if (settings) {
           if (typeof settings.isRateEnabledForAdmin === 'boolean') {
             setIsRateEnabledForAdmin(settings.isRateEnabledForAdmin);
+            localStorage.setItem('bussy_bee_rate_enabled_admin', String(settings.isRateEnabledForAdmin));
           }
           if (typeof settings.isAmountEnabledForAdmin === 'boolean') {
             setIsAmountEnabledForAdmin(settings.isAmountEnabledForAdmin);
+            localStorage.setItem('bussy_bee_amount_enabled_admin', String(settings.isAmountEnabledForAdmin));
           }
           if (settings.companyName) {
             setCompanyName(settings.companyName);
@@ -335,6 +337,8 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
     try {
       setSettingsSaving(true);
       await SettingsApi.updateSettings({ isRateEnabledForAdmin: newVal });
+      localStorage.setItem('bussy_bee_rate_enabled_admin', String(newVal));
+      window.dispatchEvent(new Event('bussy_bee_settings_updated'));
       showToast(
         newVal
           ? 'Rate option enabled for Admin in Create Particular'
@@ -356,6 +360,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
     try {
       setSettingsSaving(true);
       await SettingsApi.updateSettings({ isAmountEnabledForAdmin: newVal });
+      localStorage.setItem('bussy_bee_amount_enabled_admin', String(newVal));
       window.dispatchEvent(new Event('bussy_bee_settings_updated'));
       showToast(
         newVal
@@ -883,10 +888,10 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
             </Box>
             <Box>
               <Typography sx={{ fontSize: '16px', fontWeight: 700, color: '#0F172A' }}>
-                Particulars Screen Permissions (Admin Role)
+                Admin Role Permissions (Rate &amp; Amount)
               </Typography>
               <Typography sx={{ fontSize: '12px', color: '#64748B' }}>
-                Control whether standard Admin users can see and enter product Rate in Particulars &gt; Create Particular.
+                Control whether standard Admin users can view product Rate and financial Amounts across Customers and Particulars.
               </Typography>
             </Box>
           </Box>

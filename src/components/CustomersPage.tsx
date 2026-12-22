@@ -76,7 +76,13 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
       }
     })();
   const isSuperAdmin = String(userRole || '').toLowerCase().trim() === 'superadmin';
-  const [isAmountEnabledForAdmin, setIsAmountEnabledForAdmin] = useState<boolean>(true);
+  const [isAmountEnabledForAdmin, setIsAmountEnabledForAdmin] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bussy_bee_amount_enabled_admin') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const isAmountVisible = isSuperAdmin || isAmountEnabledForAdmin;
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -132,6 +138,9 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
         if (!active) return;
         if (settingsData && typeof settingsData.isAmountEnabledForAdmin === 'boolean') {
           setIsAmountEnabledForAdmin(settingsData.isAmountEnabledForAdmin);
+          try {
+            localStorage.setItem('bussy_bee_amount_enabled_admin', String(settingsData.isAmountEnabledForAdmin));
+          } catch {}
         }
         setCustomers(customerData || []);
         setCompanies(companyData || []);
@@ -144,8 +153,28 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
         if (active) setLoading(false);
       }
     })();
+
+    const syncSettings = async () => {
+      try {
+        const s = await SettingsApi.getSettings();
+        if (active && s && typeof s.isAmountEnabledForAdmin === 'boolean') {
+          setIsAmountEnabledForAdmin(s.isAmountEnabledForAdmin);
+          localStorage.setItem('bussy_bee_amount_enabled_admin', String(s.isAmountEnabledForAdmin));
+        }
+      } catch {}
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void syncSettings();
+    };
+    window.addEventListener('focus', syncSettings);
+    window.addEventListener('bussy_bee_settings_updated', syncSettings);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     return () => {
       active = false;
+      window.removeEventListener('focus', syncSettings);
+      window.removeEventListener('bussy_bee_settings_updated', syncSettings);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
 

@@ -312,8 +312,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   });
 
   // Settings: Rate & Amount visibility for Admin
-  const [isRateEnabledForAdmin, setIsRateEnabledForAdmin] = useState<boolean>(true);
-  const [isAmountEnabledForAdmin, setIsAmountEnabledForAdmin] = useState<boolean>(true);
+  const [isRateEnabledForAdmin, setIsRateEnabledForAdmin] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('bussy_bee_rate_enabled_admin');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [isAmountEnabledForAdmin, setIsAmountEnabledForAdmin] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bussy_bee_amount_enabled_admin') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const isRateVisible = isSuperAdmin || isRateEnabledForAdmin;
   const isAmountVisible = isSuperAdmin || isAmountEnabledForAdmin;
 
@@ -323,17 +336,32 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         const s = await SettingsApi.getSettings();
         if (s && typeof s.isRateEnabledForAdmin === 'boolean') {
           setIsRateEnabledForAdmin(s.isRateEnabledForAdmin);
+          try {
+            localStorage.setItem('bussy_bee_rate_enabled_admin', String(s.isRateEnabledForAdmin));
+          } catch {}
         }
         if (s && typeof s.isAmountEnabledForAdmin === 'boolean') {
           setIsAmountEnabledForAdmin(s.isAmountEnabledForAdmin);
+          try {
+            localStorage.setItem('bussy_bee_amount_enabled_admin', String(s.isAmountEnabledForAdmin));
+          } catch {}
         }
       } catch (err) {
         console.error('Failed to load settings in ParticularsPage:', err);
       }
     };
-    fetchSettings();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void fetchSettings();
+    };
+    void fetchSettings();
+    window.addEventListener('focus', fetchSettings);
     window.addEventListener('bussy_bee_settings_updated', fetchSettings);
-    return () => window.removeEventListener('bussy_bee_settings_updated', fetchSettings);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('focus', fetchSettings);
+      window.removeEventListener('bussy_bee_settings_updated', fetchSettings);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, []);
 
   // Product Entry Form State
