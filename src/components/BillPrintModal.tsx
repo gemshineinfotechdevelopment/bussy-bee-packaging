@@ -211,7 +211,7 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
                 textOverflow: 'ellipsis',
               }}
             >
-              Bill Preview - #{bill.billNo || 'New'}
+              Particular Summary - #{bill.billNo || 'New'}
             </Typography>
             <Typography
               sx={{
@@ -278,7 +278,7 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
                 },
               }}
             >
-              Print Estimate
+              Print Summary
             </Button>
           </Box>
 
@@ -447,7 +447,7 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
                 },
               }}
             >
-              Print Estimate
+              Print Summary
             </Button>
           </Box>
         </DialogActions>

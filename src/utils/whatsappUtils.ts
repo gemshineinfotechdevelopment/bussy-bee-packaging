@@ -92,6 +92,16 @@ export const generatePdfBlobFromHtml = async (html: string, fileName: string): P
       setTimeout(async () => {
         try {
           const target = isBillEstimate ? (doc.querySelector('.bill-wrapper') as HTMLElement || doc.body) : doc.body;
+          const headStyles = Array.from(doc.head?.querySelectorAll('style') || [])
+            .map((s) => s.textContent || '')
+            .join('\n');
+          if (headStyles.trim()) {
+            const styleEl = doc.createElement('style');
+            styleEl.textContent = headStyles
+              .replace(/@page\s*\{[^}]*\}/gi, '')
+              .replace(/@media\s+print\s*\{[\s\S]*?\}\s*\}/gi, '');
+            target.prepend(styleEl);
+          }
           const opt = {
             margin: pdfMargin,
             filename: cleanFileName,
