@@ -1,5 +1,6 @@
 import React from 'react';
 import { formatStateName } from '../utils/billFormatters';
+import bussyBeeLogo from '../assets/bussy-bee-logo.jpg';
 
 export interface BillPrintProduct {
   particular: string;
@@ -231,52 +232,59 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
           gap: '16px',
         }}
       >
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: '10px', fontWeight: 600, color: '#64748B', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-            BUSSY BEE
-          </div>
-          <input
-            type="text"
-            value={traderName}
-            onChange={(e) => handleNameChange(e.target.value)}
-            placeholder="Company Name"
-            title="Company Name"
-            style={{
-              fontSize: '18px',
-              fontWeight: 700,
-              color: '#0F172A',
-              margin: '2px 0 3px 0',
-              border: 'none',
-              backgroundColor: 'transparent',
-              outline: 'none',
-              width: '100%',
-              fontFamily: 'inherit',
-              padding: 0,
-              letterSpacing: '-0.01em',
-            }}
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <img
+            src={bussyBeeLogo}
+            alt="Bussy Bee Logo"
+            style={{ width: '48px', height: '60px', objectFit: 'contain', flexShrink: 0 }}
           />
-          <input
-            type="text"
-            value={traderAddress}
-            onChange={(e) => handleAddrChange(e.target.value)}
-            placeholder="Address"
-            title="Address"
-            style={{
-              fontSize: '11px',
-              color: '#475569',
-              border: 'none',
-              backgroundColor: 'transparent',
-              outline: 'none',
-              width: '100%',
-              fontFamily: 'inherit',
-              padding: 0,
-            }}
-          />
-          {traderState && (
-            <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>
-              {formatStateName(traderState)}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: '10px', fontWeight: 600, color: '#64748B', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+              BUSSY BEE
             </div>
-          )}
+            <input
+              type="text"
+              value={traderName}
+              onChange={(e) => handleNameChange(e.target.value)}
+              placeholder="Company Name"
+              title="Company Name"
+              style={{
+                fontSize: '18px',
+                fontWeight: 700,
+                color: '#0F172A',
+                margin: '2px 0 3px 0',
+                border: 'none',
+                backgroundColor: 'transparent',
+                outline: 'none',
+                width: '100%',
+                fontFamily: 'inherit',
+                padding: 0,
+                letterSpacing: '-0.01em',
+              }}
+            />
+            <input
+              type="text"
+              value={traderAddress}
+              onChange={(e) => handleAddrChange(e.target.value)}
+              placeholder="Address"
+              title="Address"
+              style={{
+                fontSize: '11px',
+                color: '#475569',
+                border: 'none',
+                backgroundColor: 'transparent',
+                outline: 'none',
+                width: '100%',
+                fontFamily: 'inherit',
+                padding: 0,
+              }}
+            />
+            {traderState && (
+              <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>
+                {formatStateName(traderState)}
+              </div>
+            )}
+          </div>
         </div>
 
         <div style={{ textAlign: 'right', flexShrink: 0 }}>

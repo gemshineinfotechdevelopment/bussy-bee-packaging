@@ -1,5 +1,12 @@
 import type { BillPrintData } from '../components/BillPrintTemplate';
 import { formatStateName } from './billFormatters';
+import bussyBeeLogo from '../assets/bussy-bee-logo.jpg';
+
+const getBussyBeeLogoUrl = (): string => {
+  if (typeof window === 'undefined') return bussyBeeLogo;
+  if (bussyBeeLogo.startsWith('data:') || bussyBeeLogo.startsWith('http')) return bussyBeeLogo;
+  return `${window.location.origin}${bussyBeeLogo.startsWith('/') ? '' : '/'}${bussyBeeLogo}`;
+};
 
 /**
  * Robust date parser supporting DD-MM-YYYY, YYYY-MM-DD, DD/MM/YYYY, ISO, etc.
@@ -212,11 +219,14 @@ export const generateBillHtml = (bill: BillPrintData): string => {
   <div class="bill-wrapper" style="width: 100%; margin: 0 auto; background-color: #FFFFFF; color: #0F172A; font-family: ${fontStack}; font-size: 11.5px; line-height: 1.4;">
     <!-- Top Header -->
     <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5px solid #0F172A; padding-bottom: 12px; margin-bottom: 14px; gap: 16px;">
-      <div style="flex: 1; min-width: 0;">
-        <div style="font-size: 10px; font-weight: 600; color: #64748B; letter-spacing: 0.1em; text-transform: uppercase;">BUSSY BEE</div>
-        <div style="font-size: 18px; font-weight: 700; color: #0F172A; margin: 2px 0 3px 0; letter-spacing: -0.01em;">${fromCompanyName}</div>
-        <div style="font-size: 11px; color: #475569;">${fromAddress}</div>
-        ${fromState ? `<div style="font-size: 11px; color: #64748B; margin-top: 2px;">${formatStateName(fromState)}</div>` : ''}
+      <div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;">
+        <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 48px; height: 60px; object-fit: contain; flex-shrink: 0;" />
+        <div style="flex: 1; min-width: 0;">
+          <div style="font-size: 10px; font-weight: 600; color: #64748B; letter-spacing: 0.1em; text-transform: uppercase;">BUSSY BEE</div>
+          <div style="font-size: 18px; font-weight: 700; color: #0F172A; margin: 2px 0 3px 0; letter-spacing: -0.01em;">${fromCompanyName}</div>
+          <div style="font-size: 11px; color: #475569;">${fromAddress}</div>
+          ${fromState ? `<div style="font-size: 11px; color: #64748B; margin-top: 2px;">${formatStateName(fromState)}</div>` : ''}
+        </div>
       </div>
       <div style="text-align: right; flex-shrink: 0;">
         <div style="font-size: 10px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.1em;">Particular Summary</div>
@@ -420,11 +430,14 @@ export const generateCustomerListPrintHtml = (
             ? `
         <!-- Full Header Banner (Page 1) -->
         <div class="company-banner">
-          <div>
-            <div class="comp-name">BUSSY BEE</div>
-            <div class="comp-sub">Wholesale & Retail Trading • Sivakasi</div>
-            <div class="report-heading">${reportTitle}</div>
-            ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 38px; height: 48px; object-fit: contain; flex-shrink: 0;" />
+            <div>
+              <div class="comp-name">BUSSY BEE</div>
+              <div class="comp-sub">Wholesale & Retail Trading • Sivakasi</div>
+              <div class="report-heading">${reportTitle}</div>
+              ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
+            </div>
           </div>
           <div class="meta-box">
             <div>Generated: <span class="meta-bold">${currentDate} ${currentTime}</span></div>
@@ -873,11 +886,14 @@ export const generateLedgerStatementHtml = (
             ? `
         <!-- Full Header Banner (Page 1) -->
         <div class="company-banner">
-          <div>
-            <div class="comp-name">BUSSY BEE</div>
-            <div class="comp-sub">Wholesale & Retail Trading • Sivakasi</div>
-            <div class="report-heading">ACCOUNT STATEMENT: ${customerName.toUpperCase()}</div>
-            ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 38px; height: 48px; object-fit: contain; flex-shrink: 0;" />
+            <div>
+              <div class="comp-name">BUSSY BEE</div>
+              <div class="comp-sub">Wholesale & Retail Trading • Sivakasi</div>
+              <div class="report-heading">ACCOUNT STATEMENT: ${customerName.toUpperCase()}</div>
+              ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
+            </div>
           </div>
           <div class="meta-box">
             <div>Generated: <span class="meta-bold">${currentDate} ${currentTime}</span></div>
@@ -1324,9 +1340,12 @@ export const generateLedgerWhatsAppPdfHtml = (
             isFirstPage
               ? `
           <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5px solid #0F172A; padding-bottom: 12px; margin-bottom: 14px;">
-            <div>
-              <div style="font-size: 20px; font-weight: 400; color: #0F172A; letter-spacing: 0.04em; line-height: 1.15;">BUSSY BEE</div>
-              <div style="font-size: 11px; font-weight: 400; color: #475569; margin-top: 4px; letter-spacing: 0.02em; line-height: 1.3;">${settingsCompanyName}</div>
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 44px; height: 55px; object-fit: contain; flex-shrink: 0;" />
+              <div>
+                <div style="font-size: 20px; font-weight: 400; color: #0F172A; letter-spacing: 0.04em; line-height: 1.15;">BUSSY BEE</div>
+                <div style="font-size: 11px; font-weight: 400; color: #475569; margin-top: 4px; letter-spacing: 0.02em; line-height: 1.3;">${settingsCompanyName}</div>
+              </div>
             </div>
             <div style="text-align: right;">
               <div style="font-size: 8.5px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.2;">Account Statement</div>
@@ -1535,11 +1554,14 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
             ? `
         <!-- Full Header Banner (Page 1) -->
         <div class="company-banner">
-          <div>
-            <div class="comp-name">BUSSY BEE</div>
-            <div class="comp-sub">Wholesale & Retail Trading • Sivakasi</div>
-            <div class="report-heading">PARTICULARS BILLS MASTER REPORT</div>
-            ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 38px; height: 48px; object-fit: contain; flex-shrink: 0;" />
+            <div>
+              <div class="comp-name">BUSSY BEE</div>
+              <div class="comp-sub">Wholesale & Retail Trading • Sivakasi</div>
+              <div class="report-heading">PARTICULARS BILLS MASTER REPORT</div>
+              ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
+            </div>
           </div>
           <div class="meta-box">
             <div>Generated: <span class="meta-bold">${currentDate} ${currentTime}</span></div>

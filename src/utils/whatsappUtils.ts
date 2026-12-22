@@ -88,8 +88,19 @@ export const generatePdfBlobFromHtml = async (html: string, fileName: string): P
         doc.body.style.backgroundColor = '#FFFFFF';
       }
 
-      // Allow 400ms for browser layout engine to render tables, inline CSS, borders, and fonts
-      setTimeout(async () => {
+      // Wait for all embedded images (e.g. logo) + layout settle before html2pdf capture
+      const imgs = Array.from(doc.images);
+      const imagePromises = imgs.map(
+        (img) =>
+          new Promise<void>((res) => {
+            if (img.complete) return res();
+            img.onload = () => res();
+            img.onerror = () => res();
+          })
+      );
+
+      Promise.all(imagePromises).then(() => {
+        setTimeout(async () => {
         try {
           const target = isBillEstimate ? (doc.querySelector('.bill-wrapper') as HTMLElement || doc.body) : doc.body;
           const headStyles = Array.from(doc.head?.querySelectorAll('style') || [])
@@ -147,7 +158,8 @@ export const generatePdfBlobFromHtml = async (html: string, fileName: string): P
           }
           resolve(null);
         }
-      }, 400);
+        }, 300);
+      });
     } catch (e) {
       console.error('[PDF Gen Error]:', e);
       resolve(null);
