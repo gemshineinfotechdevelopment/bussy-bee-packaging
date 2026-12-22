@@ -65,6 +65,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
 
   // Permissions / Settings state
   const [isRateEnabledForAdmin, setIsRateEnabledForAdmin] = useState(true);
+  const [isAmountEnabledForAdmin, setIsAmountEnabledForAdmin] = useState(true);
   const [settingsSaving, setSettingsSaving] = useState(false);
 
   // WhatsApp Direct Connection state (Phone Pairing Code - No QR)
@@ -109,6 +110,9 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
         if (settings) {
           if (typeof settings.isRateEnabledForAdmin === 'boolean') {
             setIsRateEnabledForAdmin(settings.isRateEnabledForAdmin);
+          }
+          if (typeof settings.isAmountEnabledForAdmin === 'boolean') {
+            setIsAmountEnabledForAdmin(settings.isAmountEnabledForAdmin);
           }
           if (settings.companyName) {
             setCompanyName(settings.companyName);
@@ -340,6 +344,27 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
       console.error('Error updating settings:', err);
       // Revert on error
       setIsRateEnabledForAdmin(!newVal);
+      showToast(err.message || 'Failed to update settings', 'error');
+    } finally {
+      setSettingsSaving(false);
+    }
+  };
+
+  // Handle Toggle Amount Visibility for Admin
+  const handleToggleAmount = async (newVal: boolean) => {
+    setIsAmountEnabledForAdmin(newVal);
+    try {
+      setSettingsSaving(true);
+      await SettingsApi.updateSettings({ isAmountEnabledForAdmin: newVal });
+      window.dispatchEvent(new Event('bussy_bee_settings_updated'));
+      showToast(
+        newVal
+          ? 'Amount option enabled for Admin across Customers & Particulars'
+          : 'Amount option disabled for Admin (only Status will be shown)'
+      );
+    } catch (err: any) {
+      console.error('Error updating settings:', err);
+      setIsAmountEnabledForAdmin(!newVal);
       showToast(err.message || 'Failed to update settings', 'error');
     } finally {
       setSettingsSaving(false);
@@ -922,6 +947,66 @@ export const SettingsPage: FC<SettingsPageProps> = ({ currentUser }) => {
               label={
                 <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>
                   {isRateEnabledForAdmin ? 'Enabled' : 'Disabled'}
+                </Typography>
+              }
+            />
+          </Box>
+
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              p: 2,
+              mt: 2,
+              backgroundColor: '#F8FAFC',
+              borderRadius: '8px',
+              border: '1px solid #E2E8F0',
+            }}
+          >
+            <Box sx={{ pr: 2 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                <Typography sx={{ fontSize: '14px', fontWeight: 700, color: '#0F172A' }}>
+                  Amount Option for Admin (Customers &amp; Particulars)
+                </Typography>
+                <Chip
+                  label={isAmountEnabledForAdmin ? 'Enabled' : 'Disabled'}
+                  size="small"
+                  sx={{
+                    height: '20px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    backgroundColor: isAmountEnabledForAdmin ? '#DCFCE7' : '#FEE2E2',
+                    color: isAmountEnabledForAdmin ? '#16A34A' : '#DC2626',
+                  }}
+                />
+              </Box>
+              <Typography sx={{ fontSize: '12.5px', color: '#64748B', maxWidth: '600px' }}>
+                {isAmountEnabledForAdmin
+                  ? 'Admin users CAN view Debit, Credit, Balance, and exact Pending / Advance / Settled amounts.'
+                  : 'Admin users CANNOT view amounts; only Status (Settled, Pending Due, Advance Amt) is shown.'}
+              </Typography>
+            </Box>
+
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={isAmountEnabledForAdmin}
+                  onChange={(e) => handleToggleAmount(e.target.checked)}
+                  disabled={settingsSaving}
+                  sx={{
+                    '& .MuiSwitch-switchBase.Mui-checked': {
+                      color: '#16A34A',
+                    },
+                    '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                      backgroundColor: '#16A34A',
+                    },
+                  }}
+                />
+              }
+              label={
+                <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>
+                  {isAmountEnabledForAdmin ? 'Enabled' : 'Disabled'}
                 </Typography>
               }
             />

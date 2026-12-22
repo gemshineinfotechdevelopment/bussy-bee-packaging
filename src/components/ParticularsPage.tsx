@@ -311,9 +311,11 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     return today.toLocaleDateString('en-GB').replace(/\//g, '-');
   });
 
-  // Settings: Rate visibility for Admin
+  // Settings: Rate & Amount visibility for Admin
   const [isRateEnabledForAdmin, setIsRateEnabledForAdmin] = useState<boolean>(true);
+  const [isAmountEnabledForAdmin, setIsAmountEnabledForAdmin] = useState<boolean>(true);
   const isRateVisible = isSuperAdmin || isRateEnabledForAdmin;
+  const isAmountVisible = isSuperAdmin || isAmountEnabledForAdmin;
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -322,11 +324,16 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         if (s && typeof s.isRateEnabledForAdmin === 'boolean') {
           setIsRateEnabledForAdmin(s.isRateEnabledForAdmin);
         }
+        if (s && typeof s.isAmountEnabledForAdmin === 'boolean') {
+          setIsAmountEnabledForAdmin(s.isAmountEnabledForAdmin);
+        }
       } catch (err) {
         console.error('Failed to load settings in ParticularsPage:', err);
       }
     };
     fetchSettings();
+    window.addEventListener('bussy_bee_settings_updated', fetchSettings);
+    return () => window.removeEventListener('bussy_bee_settings_updated', fetchSettings);
   }, []);
 
   // Product Entry Form State
@@ -2919,22 +2926,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     >
                       PKT / UNITS
                     </TableCell>
-                    <TableCell
-                      sx={{
-                        py: 1.4,
-                        px: 1.5,
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        color: '#1E293B',
-                        letterSpacing: '0.04em',
-                        textAlign: 'center',
-                        borderBottom: '1px solid #E2E8F0',
-                        borderRight: '1px solid #E2E8F0',
-                        width: '14%',
-                      }}
-                    >
-                      AMOUNT
-                    </TableCell>
+                    {isAmountVisible && (
+                      <TableCell
+                        sx={{
+                          py: 1.4,
+                          px: 1.5,
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          color: '#1E293B',
+                          letterSpacing: '0.04em',
+                          textAlign: 'center',
+                          borderBottom: '1px solid #E2E8F0',
+                          borderRight: '1px solid #E2E8F0',
+                          width: '14%',
+                        }}
+                      >
+                        AMOUNT
+                      </TableCell>
+                    )}
                     <TableCell
                       sx={{
                         py: 1.4,
@@ -3202,19 +3211,21 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                             )}
                           </TableCell>
 
-                          <TableCell
-                            align="center"
-                            sx={{
-                              borderBottom: '1px solid #E2E8F0',
-                              borderRight: '1px solid #E2E8F0',
-                              fontWeight: 700,
-                              fontSize: '13px',
-                              color: isEditing ? '#0B4DB7' : '#0F172A',
-                              py: isEditing ? 0.8 : 1.2,
-                            }}
-                          >
-                            ₹{parseFloat(liveAmount || '0').toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                          </TableCell>
+                          {isAmountVisible && (
+                            <TableCell
+                              align="center"
+                              sx={{
+                                borderBottom: '1px solid #E2E8F0',
+                                borderRight: '1px solid #E2E8F0',
+                                fontWeight: 700,
+                                fontSize: '13px',
+                                color: isEditing ? '#0B4DB7' : '#0F172A',
+                                py: isEditing ? 0.8 : 1.2,
+                              }}
+                            >
+                              ₹{parseFloat(liveAmount || '0').toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </TableCell>
+                          )}
 
                           <TableCell align="center" sx={{ borderBottom: '1px solid #E2E8F0', py: isEditing ? 0.8 : 1.2 }}>
                             {isEditing ? (
@@ -3311,7 +3322,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                         <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />
                         {isRateVisible && <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />}
                         <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />
-                        <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />
+                        {isAmountVisible && <TableCell sx={{ borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0' }} />}
                         <TableCell sx={{ borderBottom: '1px solid #E2E8F0' }} />
                       </TableRow>
                     </>
@@ -3344,16 +3355,20 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                 }}
               >
                 {/* 1. Amount (Subtotal) */}
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569' }}>
-                    Amount
-                  </Typography>
-                  <Typography sx={{ fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
-                    ₹{subtotalAmount.toFixed(2)}
-                  </Typography>
-                </Box>
+                {isAmountVisible && (
+                  <>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography sx={{ fontSize: '13px', fontWeight: 600, color: '#475569' }}>
+                        Amount
+                      </Typography>
+                      <Typography sx={{ fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
+                        ₹{subtotalAmount.toFixed(2)}
+                      </Typography>
+                    </Box>
 
-                <Divider sx={{ my: 0.2 }} />
+                    <Divider sx={{ my: 0.2 }} />
+                  </>
+                )}
 
                 {/* 2. Tax Boxes (Stacked Vertically) */}
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
@@ -3363,7 +3378,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                       <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>
                         Tax (₹) {Boolean(taxPercent && parseFloat(taxPercent) > 0) && <span style={{ color: '#94A3B8' }}>(Disabled - % Selected)</span>}
                       </Typography>
-                      {tax && parseFloat(tax) > 0 && (
+                      {isAmountVisible && tax && parseFloat(tax) > 0 && (
                         <Typography sx={{ fontSize: '10.5px', fontWeight: 700, color: '#16A34A' }}>
                           +₹{taxVal.toFixed(2)}
                         </Typography>
@@ -3402,7 +3417,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                       <Typography sx={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>
                         Tax (%) {Boolean(tax && parseFloat(tax) > 0) && <span style={{ color: '#94A3B8' }}>(Disabled - ₹ Entered)</span>}
                       </Typography>
-                      {taxPercent && parseFloat(taxPercent) > 0 && (
+                      {isAmountVisible && taxPercent && parseFloat(taxPercent) > 0 && (
                         <Typography sx={{ fontSize: '10.5px', fontWeight: 700, color: '#16A34A' }}>
                           +₹{taxVal.toFixed(2)}
                         </Typography>
@@ -3442,39 +3457,43 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   </Box>
                 </Box>
 
-                {/* Round Off Row */}
-                {Math.abs(roundOffDiff) > 0.001 && (
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 0.2 }}>
-                    <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#64748B' }}>
-                      Round Off
-                    </Typography>
-                    <Typography sx={{ fontSize: '12.5px', fontWeight: 700, color: roundOffDiff >= 0 ? '#16A34A' : '#DC2626' }}>
-                      {roundOffDiff >= 0 ? `+₹${roundOffDiff.toFixed(2)}` : `-₹${Math.abs(roundOffDiff).toFixed(2)}`}
-                    </Typography>
-                  </Box>
+                {/* Round Off Row & Grand Total Box */}
+                {isAmountVisible && (
+                  <>
+                    {Math.abs(roundOffDiff) > 0.001 && (
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 0.2 }}>
+                        <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#64748B' }}>
+                          Round Off
+                        </Typography>
+                        <Typography sx={{ fontSize: '12.5px', fontWeight: 700, color: roundOffDiff >= 0 ? '#16A34A' : '#DC2626' }}>
+                          {roundOffDiff >= 0 ? `+₹${roundOffDiff.toFixed(2)}` : `-₹${Math.abs(roundOffDiff).toFixed(2)}`}
+                        </Typography>
+                      </Box>
+                    )}
+
+                    <Divider sx={{ my: 0.2 }} />
+
+                    {/* 3. Grand Total Box */}
+                    <Box
+                      sx={{
+                        p: 1.2,
+                        backgroundColor: '#EFF6FF',
+                        border: '1.5px solid #3B82F6',
+                        borderRadius: '6px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Typography sx={{ fontSize: '13.5px', fontWeight: 700, color: '#1E40AF' }}>
+                        Grand Total
+                      </Typography>
+                      <Typography sx={{ fontSize: '16px', fontWeight: 800, color: '#1D4ED8' }}>
+                        ₹{finalTotalAmount}
+                      </Typography>
+                    </Box>
+                  </>
                 )}
-
-                <Divider sx={{ my: 0.2 }} />
-
-                {/* 3. Grand Total Box */}
-                <Box
-                  sx={{
-                    p: 1.2,
-                    backgroundColor: '#EFF6FF',
-                    border: '1.5px solid #3B82F6',
-                    borderRadius: '6px',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <Typography sx={{ fontSize: '13.5px', fontWeight: 700, color: '#1E40AF' }}>
-                    Grand Total
-                  </Typography>
-                  <Typography sx={{ fontSize: '16px', fontWeight: 800, color: '#1D4ED8' }}>
-                    ₹{finalTotalAmount}
-                  </Typography>
-                </Box>
 
                 {/* 4. Action Buttons */}
                 <Box sx={{ display: 'flex', gap: 1.5 }}>
@@ -3536,8 +3555,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       {/* View 3: Account Details View */}
       {activeSubTab === 'Account Details' && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {/* Top Metric Cards (Super Admin only) */}
-          {isSuperAdmin && (
+          {/* Top Metric Cards (Visible when Amount is enabled) */}
+          {isAmountVisible && (
             <Box
               sx={{
                 display: 'grid',
@@ -3814,65 +3833,67 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   )}
                 />
 
-                <Box
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 1.2,
-                    width: { xs: '100%', sm: 'auto' },
-                  }}
-                >
-                  <Button
-                    variant="contained"
-                    disableElevation
-                    onClick={handleShareLedgerWhatsApp}
-                    startIcon={<WhatsAppIcon sx={{ fontSize: '18px !important', color: '#FFFFFF' }} />}
+                {isAmountVisible && (
+                  <Box
                     sx={{
-                      flex: { xs: 1, sm: 'none' },
-                      minWidth: 0,
-                      backgroundColor: '#25D366',
-                      color: '#FFFFFF',
-                      fontSize: { xs: '12px', sm: '13px' },
-                      fontWeight: 700,
-                      textTransform: 'none',
-                      px: { xs: 1.2, sm: 2 },
-                      py: 0.7,
-                      borderRadius: '6px',
-                      whiteSpace: 'nowrap',
-                      lineHeight: 1.2,
-                      '&:hover': {
-                        backgroundColor: '#1EBE5D',
-                      },
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 1.2,
+                      width: { xs: '100%', sm: 'auto' },
                     }}
                   >
-                    Share on WhatsApp
-                  </Button>
-                  <Button
-                    variant="contained"
-                    disableElevation
-                    onClick={() => setOpenAccountDateModal(true)}
-                    startIcon={<PrintOutlinedIcon sx={{ fontSize: '18px !important', color: '#0F172A' }} />}
-                    sx={{
-                      flex: { xs: 1, sm: 'none' },
-                      minWidth: 0,
-                      backgroundColor: '#FFFFFF',
-                      color: '#0F172A',
-                      fontSize: { xs: '12px', sm: '13px' },
-                      fontWeight: 700,
-                      textTransform: 'none',
-                      px: { xs: 1.2, sm: 2.2 },
-                      py: 0.7,
-                      borderRadius: '6px',
-                      whiteSpace: 'nowrap',
-                      lineHeight: 1.2,
-                      '&:hover': {
-                        backgroundColor: '#F8FAFC',
-                      },
-                    }}
-                  >
-                    Click to Print
-                  </Button>
-                </Box>
+                    <Button
+                      variant="contained"
+                      disableElevation
+                      onClick={handleShareLedgerWhatsApp}
+                      startIcon={<WhatsAppIcon sx={{ fontSize: '18px !important', color: '#FFFFFF' }} />}
+                      sx={{
+                        flex: { xs: 1, sm: 'none' },
+                        minWidth: 0,
+                        backgroundColor: '#25D366',
+                        color: '#FFFFFF',
+                        fontSize: { xs: '12px', sm: '13px' },
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        px: { xs: 1.2, sm: 2 },
+                        py: 0.7,
+                        borderRadius: '6px',
+                        whiteSpace: 'nowrap',
+                        lineHeight: 1.2,
+                        '&:hover': {
+                          backgroundColor: '#1EBE5D',
+                        },
+                      }}
+                    >
+                      Share on WhatsApp
+                    </Button>
+                    <Button
+                      variant="contained"
+                      disableElevation
+                      onClick={() => setOpenAccountDateModal(true)}
+                      startIcon={<PrintOutlinedIcon sx={{ fontSize: '18px !important', color: '#0F172A' }} />}
+                      sx={{
+                        flex: { xs: 1, sm: 'none' },
+                        minWidth: 0,
+                        backgroundColor: '#FFFFFF',
+                        color: '#0F172A',
+                        fontSize: { xs: '12px', sm: '13px' },
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        px: { xs: 1.2, sm: 2.2 },
+                        py: 0.7,
+                        borderRadius: '6px',
+                        whiteSpace: 'nowrap',
+                        lineHeight: 1.2,
+                        '&:hover': {
+                          backgroundColor: '#F8FAFC',
+                        },
+                      }}
+                    >
+                      Click to Print
+                    </Button>
+                  </Box>
+                )}
               </Box>
             </Box>
 
@@ -3987,17 +4008,23 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     <TableCell sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '160px' }}>
                       TRANSFER TO
                     </TableCell>
-                    <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '105px' }}>
-                      DEBIT
-                    </TableCell>
-                    {isSuperAdmin && (
-                      <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '105px' }}>
-                        CREDIT
+                    {isAmountVisible ? (
+                      <>
+                        <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '105px' }}>
+                          DEBIT
+                        </TableCell>
+                        <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '105px' }}>
+                          CREDIT
+                        </TableCell>
+                        <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '115px' }}>
+                          BALANCE
+                        </TableCell>
+                      </>
+                    ) : (
+                      <TableCell align="center" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '140px' }}>
+                        STATUS
                       </TableCell>
                     )}
-                    <TableCell align="right" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '115px' }}>
-                      BALANCE
-                    </TableCell>
                     <TableCell align="center" sx={{ py: 1.5, px: { xs: 2, sm: 3 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '70px' }}>
                       DELETE
                     </TableCell>
@@ -4006,13 +4033,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                 <TableBody>
                   {accountLoading ? (
                     <TableRow>
-                      <TableCell colSpan={isSuperAdmin ? 10 : 9} align="center" sx={{ py: 6 }}>
+                      <TableCell colSpan={isAmountVisible ? 10 : 8} align="center" sx={{ py: 6 }}>
                         <CircularProgress size={32} sx={{ color: '#0B4DB7' }} />
                       </TableCell>
                     </TableRow>
                   ) : sortedAccountDetails.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={isSuperAdmin ? 10 : 9} align="center" sx={{ py: 6, color: '#64748B', fontSize: '13px' }}>
+                      <TableCell colSpan={isAmountVisible ? 10 : 8} align="center" sx={{ py: 6, color: '#64748B', fontSize: '13px' }}>
                         No account transactions found {accountFilterCustomer && accountFilterCustomer !== 'ALL' ? `for ${accountFilterCustomer}` : ''}
                         {accountStartDate || accountEndDate ? ` within the date range (${accountStartDate || 'Start'} to ${accountEndDate || 'Today'})` : ''}.
                       </TableCell>
@@ -4088,27 +4115,85 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                               '-'
                             )}
                           </TableCell>
-                          <TableCell align="right" sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13.5px', fontWeight: 500, color: '#DC2626', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
-                            {row.debit}
-                          </TableCell>
-                          {isSuperAdmin && (
-                            <TableCell align="right" sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13.5px', fontWeight: 600, color: '#16A34A', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
-                              {row.credit}
+                          {isAmountVisible ? (
+                            <>
+                              <TableCell align="right" sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13.5px', fontWeight: 500, color: '#DC2626', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
+                                {row.debit}
+                              </TableCell>
+                              <TableCell align="right" sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, fontSize: '13.5px', fontWeight: 600, color: '#16A34A', borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
+                                {row.credit}
+                              </TableCell>
+                              <TableCell
+                                align="right"
+                                sx={{
+                                  py: 1.6,
+                                  px: { xs: 1.5, sm: 2.5 },
+                                  fontSize: '13.5px',
+                                  fontWeight: 700,
+                                  color: String(row.balance).startsWith('-') ? '#DC2626' : '#16A34A',
+                                  borderBottom: isLast ? 'none' : '1px solid #EEF2F6',
+                                }}
+                              >
+                                {row.balance}
+                              </TableCell>
+                            </>
+                          ) : (
+                            <TableCell align="center" sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
+                              {(() => {
+                                const balClean = String(row.balance || '0').replace(/,/g, '').trim();
+                                const balNum = parseFloat(balClean) || 0;
+                                if (balNum < 0 || balClean.startsWith('-')) {
+                                  return (
+                                    <Chip
+                                      label="Pending Due"
+                                      size="small"
+                                      sx={{
+                                        height: '24px',
+                                        fontSize: '11.5px',
+                                        fontWeight: 700,
+                                        backgroundColor: '#FEE2E2',
+                                        color: '#DC2626',
+                                        borderRadius: '6px',
+                                        px: 1,
+                                      }}
+                                    />
+                                  );
+                                }
+                                if (balNum > 0) {
+                                  return (
+                                    <Chip
+                                      label="Advance Amt"
+                                      size="small"
+                                      sx={{
+                                        height: '24px',
+                                        fontSize: '11.5px',
+                                        fontWeight: 700,
+                                        backgroundColor: '#E0F2FE',
+                                        color: '#0284C7',
+                                        borderRadius: '6px',
+                                        px: 1,
+                                      }}
+                                    />
+                                  );
+                                }
+                                return (
+                                  <Chip
+                                    label="Settled"
+                                    size="small"
+                                    sx={{
+                                      height: '24px',
+                                      fontSize: '11.5px',
+                                      fontWeight: 700,
+                                      backgroundColor: '#DCFCE7',
+                                      color: '#16A34A',
+                                      borderRadius: '6px',
+                                      px: 1,
+                                    }}
+                                  />
+                                );
+                              })()}
                             </TableCell>
                           )}
-                          <TableCell
-                            align="right"
-                            sx={{
-                              py: 1.6,
-                              px: { xs: 1.5, sm: 2.5 },
-                              fontSize: '13.5px',
-                              fontWeight: 700,
-                              color: String(row.balance).startsWith('-') ? '#DC2626' : '#16A34A',
-                              borderBottom: isLast ? 'none' : '1px solid #EEF2F6',
-                            }}
-                          >
-                            {row.balance}
-                          </TableCell>
                           <TableCell align="center" sx={{ py: 1.6, px: { xs: 2, sm: 3 }, borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
                             <Tooltip title="Delete Record" arrow>
                               <IconButton
@@ -4274,63 +4359,65 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                 )}
               />
 
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 1.2,
-                  width: { xs: '100%', sm: 'auto' },
-                }}
-              >
-                <Button
-                  variant="contained"
-                  disableElevation
-                  onClick={handleShareParticularsListWhatsApp}
-                  startIcon={<WhatsAppIcon sx={{ fontSize: '18px !important', color: '#FFFFFF' }} />}
+              {isAmountVisible && (
+                <Box
                   sx={{
-                    flex: { xs: 1, sm: 'none' },
-                    minWidth: 0,
-                    backgroundColor: '#25D366',
-                    color: '#FFFFFF',
-                    fontSize: { xs: '12px', sm: '13px' },
-                    fontWeight: 700,
-                    textTransform: 'none',
-                    px: { xs: 1.2, sm: 2 },
-                    py: 0.6,
-                    borderRadius: '6px',
-                    whiteSpace: 'nowrap',
-                    '&:hover': {
-                      backgroundColor: '#1EBE5D',
-                    },
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.2,
+                    width: { xs: '100%', sm: 'auto' },
                   }}
                 >
-                  Share on WhatsApp
-                </Button>
-                <Button
-                  variant="contained"
-                  disableElevation
-                  onClick={() => setOpenParticularDateModal(true)}
-                  startIcon={<PrintOutlinedIcon sx={{ fontSize: '18px !important', color: '#0F172A' }} />}
-                  sx={{
-                    flex: { xs: 1, sm: 'none' },
-                    minWidth: 0,
-                    backgroundColor: '#FFFFFF',
-                    color: '#0F172A',
-                    fontSize: { xs: '12px', sm: '13px' },
-                    fontWeight: 700,
-                    textTransform: 'none',
-                    px: { xs: 1.2, sm: 2 },
-                    py: 0.6,
-                    borderRadius: '6px',
-                    whiteSpace: 'nowrap',
-                    '&:hover': {
-                      backgroundColor: '#F8FAFC',
-                    },
-                  }}
-                >
-                  Print Bills List
-                </Button>
-              </Box>
+                  <Button
+                    variant="contained"
+                    disableElevation
+                    onClick={handleShareParticularsListWhatsApp}
+                    startIcon={<WhatsAppIcon sx={{ fontSize: '18px !important', color: '#FFFFFF' }} />}
+                    sx={{
+                      flex: { xs: 1, sm: 'none' },
+                      minWidth: 0,
+                      backgroundColor: '#25D366',
+                      color: '#FFFFFF',
+                      fontSize: { xs: '12px', sm: '13px' },
+                      fontWeight: 700,
+                      textTransform: 'none',
+                      px: { xs: 1.2, sm: 2 },
+                      py: 0.6,
+                      borderRadius: '6px',
+                      whiteSpace: 'nowrap',
+                      '&:hover': {
+                        backgroundColor: '#1EBE5D',
+                      },
+                    }}
+                  >
+                    Share on WhatsApp
+                  </Button>
+                  <Button
+                    variant="contained"
+                    disableElevation
+                    onClick={() => setOpenParticularDateModal(true)}
+                    startIcon={<PrintOutlinedIcon sx={{ fontSize: '18px !important', color: '#0F172A' }} />}
+                    sx={{
+                      flex: { xs: 1, sm: 'none' },
+                      minWidth: 0,
+                      backgroundColor: '#FFFFFF',
+                      color: '#0F172A',
+                      fontSize: { xs: '12px', sm: '13px' },
+                      fontWeight: 700,
+                      textTransform: 'none',
+                      px: { xs: 1.2, sm: 2 },
+                      py: 0.6,
+                      borderRadius: '6px',
+                      whiteSpace: 'nowrap',
+                      '&:hover': {
+                        backgroundColor: '#F8FAFC',
+                      },
+                    }}
+                  >
+                    Print Bills List
+                  </Button>
+                </Box>
+              )}
             </Box>
           </Box>
 
@@ -4350,18 +4437,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   <TableCell align="center" sx={{ py: 1.4, px: 1.5, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', width: '95px' }}>
                     DATE
                   </TableCell>
-                  <TableCell align="right" sx={{ py: 1.4, px: 1.5, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', width: '100px' }}>
-                    SUBTOTAL
-                  </TableCell>
+                  {isAmountVisible && (
+                    <TableCell align="right" sx={{ py: 1.4, px: 1.5, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', width: '100px' }}>
+                      SUBTOTAL
+                    </TableCell>
+                  )}
                   <TableCell align="center" sx={{ py: 1.4, px: 1, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', width: '80px' }}>
                     PACKING
                   </TableCell>
-                  <TableCell align="center" sx={{ py: 1.4, px: 1, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', width: '75px' }}>
-                    TAX
-                  </TableCell>
-                  <TableCell align="right" sx={{ py: 1.4, px: 1.5, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', width: '110px' }}>
-                    NET TOTAL
-                  </TableCell>
+                  {isAmountVisible && (
+                    <TableCell align="center" sx={{ py: 1.4, px: 1, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', width: '75px' }}>
+                      TAX
+                    </TableCell>
+                  )}
+                  {isAmountVisible && (
+                    <TableCell align="right" sx={{ py: 1.4, px: 1.5, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', width: '110px' }}>
+                      NET TOTAL
+                    </TableCell>
+                  )}
                   <TableCell align="center" sx={{ py: 1.4, px: 1.5, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', width: '150px' }}>
                     ACTION
                   </TableCell>
@@ -4370,13 +4463,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
               <TableBody>
                 {particularLoading ? (
                   <TableRow>
-                    <TableCell colSpan={9} align="center" sx={{ py: 6 }}>
+                    <TableCell colSpan={isAmountVisible ? 9 : 6} align="center" sx={{ py: 6 }}>
                       <CircularProgress size={32} sx={{ color: '#0B4DB7' }} />
                     </TableCell>
                   </TableRow>
                 ) : sortedParticularDetails.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={9} align="center" sx={{ py: 6, color: '#64748B' }}>
+                    <TableCell colSpan={isAmountVisible ? 9 : 6} align="center" sx={{ py: 6, color: '#64748B' }}>
                       No particular bills found {particularFilterCustomer && particularFilterCustomer !== 'ALL' ? `for ${particularFilterCustomer}` : ''}.
                     </TableCell>
                   </TableRow>
@@ -4424,18 +4517,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                         <TableCell align="center" sx={{ py: 1.4, px: 1.5, fontSize: '12.5px', fontWeight: 500, color: '#475569', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', borderRight: '1px solid #EEF2F6' }}>
                           {row.date}
                         </TableCell>
-                        <TableCell align="right" sx={{ py: 1.4, px: 1.5, fontSize: '13px', fontWeight: 600, color: '#475569', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', borderRight: '1px solid #EEF2F6' }}>
-                          ₹{subtotalNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </TableCell>
+                        {isAmountVisible && (
+                          <TableCell align="right" sx={{ py: 1.4, px: 1.5, fontSize: '13px', fontWeight: 600, color: '#475569', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', borderRight: '1px solid #EEF2F6' }}>
+                            ₹{subtotalNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </TableCell>
+                        )}
                         <TableCell align="center" sx={{ py: 1.4, px: 1, fontSize: '12.5px', fontWeight: 600, color: packStr !== '-' ? '#0284C7' : '#94A3B8', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', borderRight: '1px solid #EEF2F6' }}>
                           {packStr}
                         </TableCell>
-                        <TableCell align="center" sx={{ py: 1.4, px: 1, fontSize: '12.5px', fontWeight: 600, color: taxStr !== '-' ? '#0F172A' : '#94A3B8', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', borderRight: '1px solid #EEF2F6' }}>
-                          {taxStr}
-                        </TableCell>
-                        <TableCell align="right" sx={{ py: 1.4, px: 1.5, fontSize: '13.5px', fontWeight: 800, color: '#0F172A', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', borderRight: '1px solid #EEF2F6' }}>
-                          ₹{totalNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </TableCell>
+                        {isAmountVisible && (
+                          <TableCell align="center" sx={{ py: 1.4, px: 1, fontSize: '12.5px', fontWeight: 600, color: taxStr !== '-' ? '#0F172A' : '#94A3B8', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', borderRight: '1px solid #EEF2F6' }}>
+                            {taxStr}
+                          </TableCell>
+                        )}
+                        {isAmountVisible && (
+                          <TableCell align="right" sx={{ py: 1.4, px: 1.5, fontSize: '13.5px', fontWeight: 800, color: '#0F172A', borderBottom: isLast ? 'none' : '1px solid #EEF2F6', borderRight: '1px solid #EEF2F6' }}>
+                            ₹{totalNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                          </TableCell>
+                        )}
                         <TableCell align="center" sx={{ py: 1.4, px: 1.5, borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
                           <Box sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 0.6 }}>
                             <Tooltip title="Share on WhatsApp" arrow>

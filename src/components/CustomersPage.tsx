@@ -29,7 +29,7 @@ import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
 import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
-import { CustomersApi, AccountsApi, CompaniesApi } from '../services/api';
+import { CustomersApi, AccountsApi, CompaniesApi, SettingsApi } from '../services/api';
 import { printCustomerListDirectly } from '../utils/printUtils';
 import { DateRangePrintModal } from './DateRangePrintModal';
 import { DatePickerField } from './DatePickerField';
@@ -76,6 +76,8 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
       }
     })();
   const isSuperAdmin = String(userRole || '').toLowerCase().trim() === 'superadmin';
+  const [isAmountEnabledForAdmin, setIsAmountEnabledForAdmin] = useState<boolean>(true);
+  const isAmountVisible = isSuperAdmin || isAmountEnabledForAdmin;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -122,11 +124,15 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
     let active = true;
     void (async () => {
       try {
-        const [customerData, companyData] = await Promise.all([
+        const [customerData, companyData, settingsData] = await Promise.all([
           CustomersApi.getAll(),
           CompaniesApi.getAll(),
+          SettingsApi.getSettings().catch(() => null),
         ]);
         if (!active) return;
+        if (settingsData && typeof settingsData.isAmountEnabledForAdmin === 'boolean') {
+          setIsAmountEnabledForAdmin(settingsData.isAmountEnabledForAdmin);
+        }
         setCustomers(customerData || []);
         setCompanies(companyData || []);
         if (companyData && companyData.length > 0) {
@@ -291,7 +297,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
             Customers
           </Typography>
           <Typography sx={{ fontSize: '13px', color: '#64748B', mt: 0.3, fontWeight: 500 }}>
-            {isSuperAdmin
+            {isAmountVisible
               ? 'Customer directory with live Debit (Purchases), Credit (Paid/Advance), and Balance'
               : 'Customer directory and account status'}
           </Typography>
@@ -368,32 +374,34 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
               }}
             >
               {/* Print Customers List Button with Date Range Filter */}
-              <Button
-                variant="outlined"
-                onClick={() => setOpenDatePrintModal(true)}
-                startIcon={<PrintOutlinedIcon sx={{ fontSize: 18 }} />}
-                sx={{
-                  flex: { xs: 1, sm: 'initial' },
-                  backgroundColor: '#FFFFFF',
-                  color: '#0F172A',
-                  borderColor: '#CBD5E1',
-                  height: '40px',
-                  px: { xs: 1.5, sm: 2 },
-                  borderRadius: '8px',
-                  fontSize: { xs: '12px', sm: '13px' },
-                  fontWeight: 700,
-                  textTransform: 'none',
-                  letterSpacing: '-0.01em',
-                  whiteSpace: 'nowrap',
-                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
-                  '&:hover': {
-                    backgroundColor: '#F8FAFC',
-                    borderColor: '#94A3B8',
-                  },
-                }}
-              >
-                Print List ({filteredCustomers.length})
-              </Button>
+              {isAmountVisible && (
+                <Button
+                  variant="outlined"
+                  onClick={() => setOpenDatePrintModal(true)}
+                  startIcon={<PrintOutlinedIcon sx={{ fontSize: 18 }} />}
+                  sx={{
+                    flex: { xs: 1, sm: 'initial' },
+                    backgroundColor: '#FFFFFF',
+                    color: '#0F172A',
+                    borderColor: '#CBD5E1',
+                    height: '40px',
+                    px: { xs: 1.5, sm: 2 },
+                    borderRadius: '8px',
+                    fontSize: { xs: '12px', sm: '13px' },
+                    fontWeight: 700,
+                    textTransform: 'none',
+                    letterSpacing: '-0.01em',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
+                    '&:hover': {
+                      backgroundColor: '#F8FAFC',
+                      borderColor: '#94A3B8',
+                    },
+                  }}
+                >
+                  Print List ({filteredCustomers.length})
+                </Button>
+              )}
 
               {/* Add New Customer Button */}
               {onAddNew && (
@@ -483,7 +491,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
                 >
                   ADDRESS & CONTACT
                 </TableCell>
-                {isSuperAdmin && (
+                {isAmountVisible && (
                   <TableCell
                     align="right"
                     sx={{
@@ -500,7 +508,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
                     DEBIT (DR)
                   </TableCell>
                 )}
-                {isSuperAdmin && (
+                {isAmountVisible && (
                   <TableCell
                     align="right"
                     sx={{
@@ -527,10 +535,10 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
                     color: '#475569',
                     letterSpacing: '0.04em',
                     borderBottom: '1px solid #EEF2F6',
-                    width: isSuperAdmin ? '140px' : '150px',
+                    width: isAmountVisible ? '140px' : '150px',
                   }}
                 >
-                  NET BALANCE
+                  {isAmountVisible ? 'NET BALANCE' : 'STATUS'}
                 </TableCell>
                 <TableCell
                   align="center"
@@ -553,13 +561,13 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={isSuperAdmin ? 7 : 5} align="center" sx={{ py: 6 }}>
+                  <TableCell colSpan={isAmountVisible ? 7 : 5} align="center" sx={{ py: 6 }}>
                     <CircularProgress size={32} sx={{ color: '#0B4DB7' }} />
                   </TableCell>
                 </TableRow>
               ) : filteredCustomers.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={isSuperAdmin ? 7 : 5} align="center" sx={{ py: 6, color: '#64748B' }}>
+                  <TableCell colSpan={isAmountVisible ? 7 : 5} align="center" sx={{ py: 6, color: '#64748B' }}>
                     No customers found.
                   </TableCell>
                 </TableRow>
@@ -677,7 +685,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
                       </TableCell>
 
                       {/* Total Debit (Dr) - Super Admin Only */}
-                      {isSuperAdmin && (
+                      {isAmountVisible && (
                         <TableCell
                           align="right"
                           sx={{
@@ -693,8 +701,8 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
                         </TableCell>
                       )}
 
-                      {/* Total Credit (Cr) - Super Admin Only */}
-                      {isSuperAdmin && (
+                      {/* Total Credit (Cr) */}
+                      {isAmountVisible && (
                         <TableCell
                           align="right"
                           sx={{
@@ -719,14 +727,14 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
                           borderBottom: isLast ? 'none' : '1px solid #F1F5F9',
                         }}
                       >
-                        {isSuperAdmin ? (
+                        {isAmountVisible ? (
                           pendingDueNum > 0 ? (
                             <Box sx={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                               <Typography sx={{ fontSize: '13.5px', fontWeight: 800, color: '#DC2626' }}>
                                 ₹{pendingDueNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                               </Typography>
                               <Chip
-                                label="Due"
+                                label="Pending Due"
                                 size="small"
                                 sx={{
                                   height: '18px',
@@ -745,7 +753,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
                                 +₹{netBalanceNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                               </Typography>
                               <Chip
-                                label="Advance"
+                                label="Advance Amt"
                                 size="small"
                                 sx={{
                                   height: '18px',
@@ -779,10 +787,10 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
                             </Box>
                           )
                         ) : (
-                          /* Admin Mode: Only show Due, Settled, or Advance Balance WITHOUT any amount */
+                          /* Amount Disabled for Admin: Show ONLY Status chip WITHOUT any amount */
                           pendingDueNum > 0 ? (
                             <Chip
-                              label="Due"
+                              label="Pending Due"
                               size="small"
                               sx={{
                                 height: '24px',
@@ -796,7 +804,7 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
                             />
                           ) : netBalanceNum > 0 ? (
                             <Chip
-                              label="Advance Balance"
+                              label="Advance Amt"
                               size="small"
                               sx={{
                                 height: '24px',
