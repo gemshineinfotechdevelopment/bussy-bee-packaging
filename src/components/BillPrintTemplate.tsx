@@ -99,10 +99,6 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
     setTraderName(val);
     onUpdateTraderInfo?.({ traderName: val, traderAddress, traderGst, traderPhone });
   };
-  const handleAddrChange = (val: string) => {
-    setTraderAddress(val);
-    onUpdateTraderInfo?.({ traderName, traderAddress: val, traderGst, traderPhone });
-  };
 
   // Calculate Subtotal from Products or bill.amount
   const prodSubtotal = (bill.products || []).reduce((acc, p) => {
@@ -176,6 +172,8 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
     : (bill.products || []).reduce((acc, p) => acc + (parseFloat(String(p.quantity)) || 0), 0);
 
   const custAddr = bill.customerAddress && bill.customerAddress.trim() ? bill.customerAddress.trim() : '-';
+  void totalQuantity;
+  void primaryUnit;
 
   // Formatted bill number for invoice (e.g. 109 or #109)
   const displayBillNo = bill.billNo || '-';
@@ -184,8 +182,8 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
     '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   const cellStyle: React.CSSProperties = {
     border: '1px solid #CBD5E1',
-    padding: '8px 8px',
-    fontSize: '11px',
+    padding: '10px 8px',
+    fontSize: '14.5px',
     color: '#0F172A',
     backgroundColor: '#FFFFFF',
     verticalAlign: 'middle',
@@ -194,8 +192,8 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
   const thStyle: React.CSSProperties = {
     border: '1px solid #CBD5E1',
     borderBottom: '1.5px solid #94A3B8',
-    padding: '8px 8px',
-    fontSize: '10px',
+    padding: '10px 8px',
+    fontSize: '13px',
     fontWeight: 600,
     color: '#475569',
     backgroundColor: '#F8FAFC',
@@ -216,86 +214,53 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
         color: '#0F172A',
         fontFamily: fontStack,
         boxSizing: 'border-box',
-        fontSize: '11.5px',
-        lineHeight: 1.4,
+        fontSize: '14.5px',
+        lineHeight: 1.45,
       }}
     >
       {/* Top Header */}
       <div
         style={{
           display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-end',
+          justifyContent: 'flex-start',
+          alignItems: 'center',
           borderBottom: '1.5px solid #0F172A',
           paddingBottom: '12px',
           marginBottom: '14px',
-          gap: '16px',
+          gap: '12px',
         }}
       >
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <img
-            src={bussyBeeLogo}
-            alt="Bussy Bee Logo"
-            style={{ width: '48px', height: '60px', objectFit: 'contain', flexShrink: 0 }}
+        <img
+          src={bussyBeeLogo}
+          alt="Bussy Bee Logo"
+          style={{ width: '54px', height: '66px', objectFit: 'contain', flexShrink: 0 }}
+        />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <input
+            type="text"
+            value={traderName}
+            onChange={(e) => handleNameChange(e.target.value)}
+            placeholder="Company Name"
+            title="Company Name"
+            style={{
+              fontSize: '24px',
+              fontWeight: 700,
+              color: '#0F172A',
+              margin: '0 0 2px 0',
+              border: 'none',
+              backgroundColor: 'transparent',
+              outline: 'none',
+              width: '100%',
+              fontFamily: 'inherit',
+              padding: 0,
+              letterSpacing: '-0.01em',
+            }}
           />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: '10px', fontWeight: 600, color: '#64748B', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-              BUSSY BEE
-            </div>
-            <input
-              type="text"
-              value={traderName}
-              onChange={(e) => handleNameChange(e.target.value)}
-              placeholder="Company Name"
-              title="Company Name"
-              style={{
-                fontSize: '18px',
-                fontWeight: 700,
-                color: '#0F172A',
-                margin: '2px 0 3px 0',
-                border: 'none',
-                backgroundColor: 'transparent',
-                outline: 'none',
-                width: '100%',
-                fontFamily: 'inherit',
-                padding: 0,
-                letterSpacing: '-0.01em',
-              }}
-            />
-            <input
-              type="text"
-              value={traderAddress}
-              onChange={(e) => handleAddrChange(e.target.value)}
-              placeholder="Address"
-              title="Address"
-              style={{
-                fontSize: '11px',
-                color: '#475569',
-                border: 'none',
-                backgroundColor: 'transparent',
-                outline: 'none',
-                width: '100%',
-                fontFamily: 'inherit',
-                padding: 0,
-              }}
-            />
-            {traderState && (
-              <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>
-                {formatStateName(traderState)}
-              </div>
-            )}
+          <div style={{ fontSize: '13px', fontWeight: 600, color: '#64748B', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+            BUSSY BEE
           </div>
-        </div>
-
-        <div style={{ textAlign: 'right', flexShrink: 0 }}>
-          <div style={{ fontSize: '10px', fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-            Particular Summary
-          </div>
-          <div style={{ fontSize: '16px', fontWeight: 700, color: '#0F172A', marginTop: '3px', fontVariantNumeric: 'tabular-nums' }}>
-            #{displayBillNo}
-          </div>
-          <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
-            Date: {bill.date || '-'}
+          <div style={{ fontSize: '14px', color: '#475569', marginTop: '2px' }}>
+            {formatStateName(traderState) !== '-' ? formatStateName(traderState) : 'Tamil Nadu'}
           </div>
         </div>
       </div>
@@ -307,26 +272,41 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
             flex: 1.15,
             border: '1px solid #CBD5E1',
             borderRadius: '8px',
-            padding: '10px 12px',
+            padding: '12px 14px',
             backgroundColor: '#FFFFFF',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            gap: '8px',
           }}
         >
-          <div style={{ fontSize: '9px', fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: '4px' }}>
-            Customer
-          </div>
-          <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>
-            {bill.customerName || '-'}
-          </div>
-          {custAddr && custAddr !== '-' && (
-            <div style={{ fontSize: '11px', color: '#475569', marginTop: '3px', lineHeight: 1.35 }}>
-              {custAddr}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px', gap: '8px' }}>
+            <div style={{ fontSize: '13px', fontWeight: 700, color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              Particular Summary #{displayBillNo}
             </div>
-          )}
-          {bill.customerState && formatStateName(bill.customerState) !== '-' && (
-            <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>
-              {formatStateName(bill.customerState)}
+            <div style={{ fontSize: '13.5px', color: '#475569', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+              Date: {bill.date || '-'}
             </div>
-          )}
+          </div>
+
+          <div>
+            <div style={{ fontSize: '12px', fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: '3px' }}>
+              Customer
+            </div>
+            <div style={{ fontSize: '17.5px', fontWeight: 700, color: '#0F172A' }}>
+              {bill.customerName || '-'}
+            </div>
+            {custAddr && custAddr !== '-' && (
+              <div style={{ fontSize: '14px', color: '#475569', marginTop: '3px', lineHeight: 1.35 }}>
+                {custAddr}
+              </div>
+            )}
+            {bill.customerState && formatStateName(bill.customerState) !== '-' && (
+              <div style={{ fontSize: '14px', color: '#64748B', marginTop: '2px' }}>
+                {formatStateName(bill.customerState)}
+              </div>
+            )}
+          </div>
         </div>
 
         <div
@@ -334,34 +314,34 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
             flex: 1,
             border: '1px solid #CBD5E1',
             borderRadius: '8px',
-            padding: '10px 12px',
+            padding: '12px 14px',
             backgroundColor: '#FFFFFF',
             display: 'flex',
             flexDirection: 'column',
-            justifyContent: 'space-between',
+            gap: '8px',
           }}
         >
-          <div style={{ fontSize: '9px', fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: '6px' }}>
+          <div style={{ fontSize: '12px', fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.07em', borderBottom: '1px solid #E2E8F0', paddingBottom: '6px' }}>
             Dispatch Details
           </div>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '9.5px', color: '#64748B' }}>Transport</div>
-              <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#0F172A', marginTop: '2px', wordBreak: 'break-word' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
+              <span style={{ fontSize: '13.5px', color: '#64748B' }}>Transport</span>
+              <span style={{ fontSize: '14.5px', fontWeight: 600, color: '#0F172A', textAlign: 'right', wordBreak: 'break-word' }}>
                 {bill.transport && bill.transport !== '-' ? bill.transport : '-'}
-              </div>
+              </span>
             </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '9.5px', color: '#64748B' }}>LR No.</div>
-              <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#0F172A', marginTop: '2px', wordBreak: 'break-word' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
+              <span style={{ fontSize: '13.5px', color: '#64748B' }}>LR No.</span>
+              <span style={{ fontSize: '14.5px', fontWeight: 600, color: '#0F172A', textAlign: 'right', wordBreak: 'break-word' }}>
                 {bill.lrNo && bill.lrNo !== '-' ? bill.lrNo : '-'}
-              </div>
+              </span>
             </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '9.5px', color: '#64748B' }}>Bundles Qty</div>
-              <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#0F172A', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
+              <span style={{ fontSize: '13.5px', color: '#64748B' }}>Bundles Qty</span>
+              <span style={{ fontSize: '14.5px', fontWeight: 600, color: '#0F172A', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                 {computedCases ? `${computedCases} bundles` : '-'}
-              </div>
+              </span>
             </div>
           </div>
         </div>
@@ -375,16 +355,16 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
           borderCollapse: 'collapse',
           border: '1px solid #94A3B8',
           marginBottom: '14px',
-          fontSize: '11px',
+          fontSize: '14.5px',
           backgroundColor: '#FFFFFF',
         }}
       >
         <thead>
           <tr>
             <th style={{ ...thStyle, width: '6%', textAlign: 'center' }}>#</th>
-            <th style={{ ...thStyle, width: '44%', textAlign: 'left' }}>Particular / Item</th>
-            <th style={{ ...thStyle, width: '16%', textAlign: 'right' }}>Quantity</th>
-            <th style={{ ...thStyle, width: '12%', textAlign: 'right' }}>Rate</th>
+            <th style={{ ...thStyle, width: '42%', textAlign: 'left' }}>Particular / Item</th>
+            <th style={{ ...thStyle, width: '17%', textAlign: 'right' }}>Quantity</th>
+            <th style={{ ...thStyle, width: '13%', textAlign: 'right' }}>Rate</th>
             <th style={{ ...thStyle, width: '9%', textAlign: 'center' }}>Unit</th>
             <th style={{ ...thStyle, width: '13%', textAlign: 'right' }}>Amount</th>
           </tr>
@@ -420,28 +400,22 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
       </table>
 
       {/* Bottom Summary Card */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
-        <div style={{ fontSize: '11px', color: '#64748B', paddingTop: '4px' }}>
-          Total Items: <span style={{ color: '#0F172A', fontWeight: 600 }}>{(bill.products || []).length}</span>
-          <span style={{ margin: '0 8px' }}>·</span>
-          Total Qty: <span style={{ color: '#0F172A', fontWeight: 600 }}>{totalQuantity} {primaryUnit}</span>
-        </div>
-
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start' }}>
         <div
           style={{
-            width: '290px',
+            width: '320px',
             border: '1px solid #94A3B8',
             borderRadius: '8px',
             overflow: 'hidden',
             backgroundColor: '#FFFFFF',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 12px', borderBottom: '1px solid #E2E8F0', fontSize: '11.5px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 14px', borderBottom: '1px solid #E2E8F0', fontSize: '14.5px' }}>
             <span style={{ color: '#475569' }}>Product Amount</span>
             <span style={{ fontWeight: 600, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>₹ {formattedSubtotal}</span>
           </div>
           {discountAmt > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 12px', borderBottom: '1px solid #E2E8F0', fontSize: '11.5px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', borderBottom: '1px solid #E2E8F0', fontSize: '14.5px' }}>
               <span style={{ color: '#475569' }}>{discountLabel}</span>
               <span style={{ fontWeight: 600, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
                 -₹ {discountAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -449,26 +423,26 @@ export const BillPrintTemplate: React.FC<BillPrintTemplateProps> = ({ bill, onUp
             </div>
           )}
           {packingAmt > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 12px', borderBottom: '1px solid #E2E8F0', fontSize: '11.5px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', borderBottom: '1px solid #E2E8F0', fontSize: '14.5px' }}>
               <span style={{ color: '#475569' }}>{packingLabel}</span>
               <span style={{ fontWeight: 600, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
                 ₹ {packingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
           )}
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 12px', borderBottom: '1px solid #CBD5E1', fontSize: '11.5px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 14px', borderBottom: '1px solid #CBD5E1', fontSize: '14.5px' }}>
             <span style={{ color: '#475569' }}>Tax</span>
             <span style={{ fontWeight: 600, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>₹ {formattedTax}</span>
           </div>
           {Math.abs(roundOffDiff) > 0.001 && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 12px', borderBottom: '1px solid #CBD5E1', fontSize: '11.5px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', borderBottom: '1px solid #CBD5E1', fontSize: '14.5px' }}>
               <span style={{ color: '#475569' }}>Round Off</span>
               <span style={{ fontWeight: 600, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>
                 {roundOffDiff >= 0 ? `+₹ ${roundOffDiff.toFixed(2)}` : `-₹ ${Math.abs(roundOffDiff).toFixed(2)}`}
               </span>
             </div>
           )}
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '9px 12px', backgroundColor: '#F8FAFC', fontSize: '13px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', padding: '11px 14px', backgroundColor: '#F8FAFC', fontSize: '17px' }}>
             <span style={{ fontWeight: 700, color: '#0F172A' }}>Grand Total</span>
             <span style={{ fontWeight: 700, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>₹ {formattedTotal}</span>
           </div>

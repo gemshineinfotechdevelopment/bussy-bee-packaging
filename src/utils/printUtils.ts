@@ -8,6 +8,15 @@ const getBussyBeeLogoUrl = (): string => {
   return `${window.location.origin}${bussyBeeLogo.startsWith('/') ? '' : '/'}${bussyBeeLogo}`;
 };
 
+const getSettingsCompanyDisplayName = (override?: string): string => {
+  const candidate = (
+    override ||
+    (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_name') : null) ||
+    'Sri Shanmuga Traders'
+  ).trim();
+  return (candidate && candidate !== 'BUSSY BEE' ? candidate : 'Sri Shanmuga Traders').toUpperCase();
+};
+
 /**
  * Robust date parser supporting DD-MM-YYYY, YYYY-MM-DD, DD/MM/YYYY, ISO, etc.
  */
@@ -144,22 +153,19 @@ export const generateBillHtml = (bill: BillPrintData): string => {
         ? bill.traderName
         : (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_name') : null) || 'Sri Shanmuga Traders')
   ).trim();
-  const fromAddress = (
-    bill.traderAddress ||
-    bill.companyAddress ||
-    (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_address') : null) ||
-    '352, Amman Kovil Patti Middle Street, Sivakasi - 626123'
-  ).trim();
   const fromState = (typeof window !== 'undefined' ? localStorage.getItem('bussy_bee_company_state') : null) || 'Tamil Nadu';
+  const resolvedStateLabel = formatStateName(fromState) !== '-' ? formatStateName(fromState) : 'Tamil Nadu';
+  void totalQuantity;
+  void primaryUnit;
 
   const displayBillNo = bill.billNo || '-';
 
   const fontStack =
     '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   const cellStyle =
-    'border: 1px solid #CBD5E1; padding: 8px 8px; font-size: 11px; color: #0F172A; background-color: #FFFFFF; vertical-align: middle; font-variant-numeric: tabular-nums;';
+    'border: 1px solid #CBD5E1; padding: 10px 8px; font-size: 14.5px; color: #0F172A; background-color: #FFFFFF; vertical-align: middle; font-variant-numeric: tabular-nums;';
   const thStyle =
-    'border: 1px solid #CBD5E1; border-bottom: 1.5px solid #94A3B8; padding: 8px 8px; font-size: 10px; font-weight: 600; color: #475569; background-color: #F8FAFC; text-transform: uppercase; letter-spacing: 0.05em; vertical-align: middle;';
+    'border: 1px solid #CBD5E1; border-bottom: 1.5px solid #94A3B8; padding: 10px 8px; font-size: 13px; font-weight: 600; color: #475569; background-color: #F8FAFC; text-transform: uppercase; letter-spacing: 0.05em; vertical-align: middle;';
 
   const productRowsHtml = (bill.products || []).length === 0
     ? `
@@ -210,67 +216,65 @@ export const generateBillHtml = (bill: BillPrintData): string => {
       font-family: ${fontStack};
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
-      font-size: 11.5px;
-      line-height: 1.4;
+      font-size: 14.5px;
+      line-height: 1.45;
     }
   </style>
 </head>
-<body style="margin: 0; background-color: #FFFFFF; color: #0F172A; font-family: ${fontStack};">
-  <div class="bill-wrapper" style="width: 100%; margin: 0 auto; background-color: #FFFFFF; color: #0F172A; font-family: ${fontStack}; font-size: 11.5px; line-height: 1.4;">
+<body style="margin: 0; padding: 10px; background-color: #FFFFFF; color: #0F172A; font-family: ${fontStack};">
+  <div class="bill-wrapper" style="width: 100%; margin: 0 auto; padding: 10px; background-color: #FFFFFF; color: #0F172A; font-family: ${fontStack}; font-size: 14.5px; line-height: 1.45;">
     <!-- Top Header -->
-    <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1.5px solid #0F172A; padding-bottom: 12px; margin-bottom: 14px; gap: 16px;">
-      <div style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;">
-        <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 48px; height: 60px; object-fit: contain; flex-shrink: 0;" />
-        <div style="flex: 1; min-width: 0;">
-          <div style="font-size: 10px; font-weight: 600; color: #64748B; letter-spacing: 0.1em; text-transform: uppercase;">BUSSY BEE</div>
-          <div style="font-size: 18px; font-weight: 700; color: #0F172A; margin: 2px 0 3px 0; letter-spacing: -0.01em;">${fromCompanyName}</div>
-          <div style="font-size: 11px; color: #475569;">${fromAddress}</div>
-          ${fromState ? `<div style="font-size: 11px; color: #64748B; margin-top: 2px;">${formatStateName(fromState)}</div>` : ''}
-        </div>
-      </div>
-      <div style="text-align: right; flex-shrink: 0;">
-        <div style="font-size: 10px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.1em;">Particular Summary</div>
-        <div style="font-size: 16px; font-weight: 700; color: #0F172A; margin-top: 3px; font-variant-numeric: tabular-nums;">#${displayBillNo}</div>
-        <div style="font-size: 11px; color: #475569; margin-top: 2px; font-variant-numeric: tabular-nums;">Date: ${bill.date || '-'}</div>
+    <div style="display: flex; justify-content: flex-start; align-items: center; border-bottom: 1.5px solid #0F172A; padding-bottom: 12px; margin-bottom: 14px; gap: 12px;">
+      <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 54px; height: 66px; object-fit: contain; flex-shrink: 0;" />
+      <div style="flex: 1; min-width: 0;">
+        <div style="font-size: 24px; font-weight: 700; color: #0F172A; margin: 0 0 2px 0; letter-spacing: -0.01em;">${fromCompanyName}</div>
+        <div style="font-size: 13px; font-weight: 600; color: #64748B; letter-spacing: 0.1em; text-transform: uppercase;">BUSSY BEE</div>
+        <div style="font-size: 14px; color: #475569; margin-top: 2px;">${resolvedStateLabel}</div>
       </div>
     </div>
 
     <!-- Customer & Dispatch Info Bar -->
     <div style="display: flex; gap: 12px; margin-bottom: 14px;">
-      <div style="flex: 1.15; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; background-color: #FFFFFF;">
-        <div style="font-size: 9px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 4px;">Customer</div>
-        <div style="font-size: 13px; font-weight: 700; color: #0F172A;">${bill.customerName || '-'}</div>
-        ${custAddr ? `<div style="font-size: 11px; color: #475569; margin-top: 3px; line-height: 1.35;">${custAddr}</div>` : ''}
-        ${bill.customerState && formatStateName(bill.customerState) !== '-' ? `<div style="font-size: 11px; color: #64748B; margin-top: 2px;">${formatStateName(bill.customerState)}</div>` : ''}
+      <div style="flex: 1.15; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px 14px; background-color: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; gap: 8px;">
+          <div style="font-size: 13px; font-weight: 700; color: #0F172A; text-transform: uppercase; letter-spacing: 0.06em;">Particular Summary #${displayBillNo}</div>
+          <div style="font-size: 13.5px; color: #475569; font-weight: 600; font-variant-numeric: tabular-nums;">Date: ${bill.date || '-'}</div>
+        </div>
+        <div>
+          <div style="font-size: 12px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 3px;">Customer</div>
+          <div style="font-size: 17.5px; font-weight: 700; color: #0F172A;">${bill.customerName || '-'}</div>
+          ${custAddr ? `<div style="font-size: 14px; color: #475569; margin-top: 3px; line-height: 1.35;">${custAddr}</div>` : ''}
+          ${bill.customerState && formatStateName(bill.customerState) !== '-' ? `<div style="font-size: 14px; color: #64748B; margin-top: 2px;">${formatStateName(bill.customerState)}</div>` : ''}
+        </div>
       </div>
 
-      <div style="flex: 1; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 12px; background-color: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between;">
-        <div style="font-size: 9px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 6px;">Dispatch Details</div>
-        <div style="display: flex; gap: 10px;">
-          <div style="flex: 1;">
-            <div style="font-size: 9.5px; color: #64748B;">Transport</div>
-            <div style="font-size: 11.5px; font-weight: 600; color: #0F172A; margin-top: 2px; word-break: break-word;">${bill.transport && bill.transport !== '-' ? bill.transport : '-'}</div>
+      <div style="flex: 1; border: 1px solid #CBD5E1; border-radius: 8px; padding: 12px 14px; background-color: #FFFFFF; display: flex; flex-direction: column; gap: 8px;">
+        <div style="font-size: 12px; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px;">Dispatch Details</div>
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;">
+            <span style="font-size: 13.5px; color: #64748B;">Transport</span>
+            <span style="font-size: 14.5px; font-weight: 600; color: #0F172A; text-align: right; word-break: break-word;">${bill.transport && bill.transport !== '-' ? bill.transport : '-'}</span>
           </div>
-          <div style="flex: 1;">
-            <div style="font-size: 9.5px; color: #64748B;">LR No.</div>
-            <div style="font-size: 11.5px; font-weight: 600; color: #0F172A; margin-top: 2px; word-break: break-word;">${bill.lrNo && bill.lrNo !== '-' ? bill.lrNo : '-'}</div>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;">
+            <span style="font-size: 13.5px; color: #64748B;">LR No.</span>
+            <span style="font-size: 14.5px; font-weight: 600; color: #0F172A; text-align: right; word-break: break-word;">${bill.lrNo && bill.lrNo !== '-' ? bill.lrNo : '-'}</span>
           </div>
-          <div style="flex: 1;">
-            <div style="font-size: 9.5px; color: #64748B;">Bundles Qty</div>
-            <div style="font-size: 11.5px; font-weight: 600; color: #0F172A; margin-top: 2px; font-variant-numeric: tabular-nums;">${computedCases ? `${computedCases} bundles` : '-'}</div>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;">
+            <span style="font-size: 13.5px; color: #64748B;">Bundles Qty</span>
+            <span style="font-size: 14.5px; font-weight: 600; color: #0F172A; text-align: right; font-variant-numeric: tabular-nums;">${computedCases ? `${computedCases} bundles` : '-'}</span>
           </div>
         </div>
       </div>
     </div>
 
     <!-- Items Table -->
-    <table style="width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid #94A3B8; margin-bottom: 14px; font-size: 11px; background-color: #FFFFFF;">
+    <table style="width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid #94A3B8; margin-bottom: 14px; font-size: 14.5px; background-color: #FFFFFF;">
       <thead>
         <tr>
           <th style="${thStyle} width: 6%; text-align: center;">#</th>
-          <th style="${thStyle} width: 44%; text-align: left;">Particular / Item</th>
-          <th style="${thStyle} width: 16%; text-align: right;">Quantity</th>
-          <th style="${thStyle} width: 12%; text-align: right;">Rate</th>
+          <th style="${thStyle} width: 42%; text-align: left;">Particular / Item</th>
+          <th style="${thStyle} width: 17%; text-align: right;">Quantity</th>
+          <th style="${thStyle} width: 13%; text-align: right;">Rate</th>
           <th style="${thStyle} width: 9%; text-align: center;">Unit</th>
           <th style="${thStyle} width: 13%; text-align: right;">Amount</th>
         </tr>
@@ -281,38 +285,32 @@ export const generateBillHtml = (bill: BillPrintData): string => {
     </table>
 
     <!-- Bottom Summary Card -->
-    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; page-break-inside: avoid;">
-      <div style="font-size: 11px; color: #64748B; padding-top: 4px;">
-        Total Items: <span style="color: #0F172A; font-weight: 600;">${(bill.products || []).length}</span>
-        <span style="margin: 0 8px;">·</span>
-        Total Qty: <span style="color: #0F172A; font-weight: 600;">${totalQuantity} ${primaryUnit}</span>
-      </div>
-
-      <div style="width: 290px; border: 1px solid #94A3B8; border-radius: 8px; overflow: hidden; background-color: #FFFFFF;">
-        <div style="display: flex; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid #E2E8F0; font-size: 11.5px;">
+    <div style="display: flex; justify-content: flex-end; align-items: flex-start; page-break-inside: avoid;">
+      <div style="width: 320px; border: 1px solid #94A3B8; border-radius: 8px; overflow: hidden; background-color: #FFFFFF;">
+        <div style="display: flex; justify-content: space-between; padding: 9px 14px; border-bottom: 1px solid #E2E8F0; font-size: 14.5px;">
           <span style="color: #475569;">Product Amount</span>
           <span style="font-weight: 600; color: #0F172A; font-variant-numeric: tabular-nums;">₹ ${formattedSubtotal}</span>
         </div>
         ${discountAmt > 0 ? `
-        <div style="display: flex; justify-content: space-between; padding: 6px 12px; border-bottom: 1px solid #E2E8F0; font-size: 11.5px;">
+        <div style="display: flex; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid #E2E8F0; font-size: 14.5px;">
           <span style="color: #475569;">${discountLabel}</span>
           <span style="font-weight: 600; color: #0F172A; font-variant-numeric: tabular-nums;">-₹ ${discountAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
         </div>` : ''}
         ${packingAmt > 0 ? `
-        <div style="display: flex; justify-content: space-between; padding: 6px 12px; border-bottom: 1px solid #E2E8F0; font-size: 11.5px;">
+        <div style="display: flex; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid #E2E8F0; font-size: 14.5px;">
           <span style="color: #475569;">${packingLabel}</span>
           <span style="font-weight: 600; color: #0F172A; font-variant-numeric: tabular-nums;">₹ ${packingAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
         </div>` : ''}
-        <div style="display: flex; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid #CBD5E1; font-size: 11.5px;">
+        <div style="display: flex; justify-content: space-between; padding: 9px 14px; border-bottom: 1px solid #CBD5E1; font-size: 14.5px;">
           <span style="color: #475569;">Tax</span>
           <span style="font-weight: 600; color: #0F172A; font-variant-numeric: tabular-nums;">₹ ${formattedTax}</span>
         </div>
         ${Math.abs(roundOffDiff) > 0.001 ? `
-        <div style="display: flex; justify-content: space-between; padding: 6px 12px; border-bottom: 1px solid #CBD5E1; font-size: 11.5px;">
+        <div style="display: flex; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid #CBD5E1; font-size: 14.5px;">
           <span style="color: #475569;">Round Off</span>
           <span style="font-weight: 600; color: #0F172A; font-variant-numeric: tabular-nums;">${roundOffDiff >= 0 ? `+₹ ${roundOffDiff.toFixed(2)}` : `-₹ ${Math.abs(roundOffDiff).toFixed(2)}`}</span>
         </div>` : ''}
-        <div style="display: flex; justify-content: space-between; padding: 9px 12px; background-color: #F8FAFC; font-size: 13px;">
+        <div style="display: flex; justify-content: space-between; padding: 11px 14px; background-color: #F8FAFC; font-size: 17px;">
           <span style="font-weight: 700; color: #0F172A;">Grand Total</span>
           <span style="font-weight: 700; color: #0F172A; font-variant-numeric: tabular-nums;">₹ ${formattedTotal}</span>
         </div>
@@ -433,8 +431,8 @@ export const generateCustomerListPrintHtml = (
           <div style="display: flex; align-items: center; gap: 10px;">
             <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 38px; height: 48px; object-fit: contain; flex-shrink: 0;" />
             <div>
-              <div class="comp-name">BUSSY BEE</div>
-              <div class="comp-sub">Wholesale & Retail Trading • Sivakasi</div>
+              <div class="comp-name">${getSettingsCompanyDisplayName()}</div>
+              <div class="comp-sub">BUSSY BEE</div>
               <div class="report-heading">${reportTitle}</div>
               ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
             </div>
@@ -474,7 +472,8 @@ export const generateCustomerListPrintHtml = (
         <div class="subsequent-header">
           <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0F172A; padding-bottom: 4px; margin-bottom: 6px;">
             <div>
-              <span style="font-size: 15px; font-weight: 900; color: #0B4DB7;">BUSSY BEE</span>
+              <span style="font-size: 15px; font-weight: 900; color: #0B4DB7;">${getSettingsCompanyDisplayName()}</span>
+              <span style="font-size: 10px; font-weight: 700; color: #64748B; margin-left: 6px;">(BUSSY BEE)</span>
               <span style="font-size: 10.5px; font-weight: 700; color: #475569; margin-left: 8px;">• ${reportTitle}</span>
               ${dateRangeText ? `<span class="date-badge" style="margin-left: 8px; font-size: 9px; padding: 1px 6px;">${dateRangeText}</span>` : ''}
             </div>
@@ -597,7 +596,7 @@ export const generateCustomerListPrintHtml = (
       box-sizing: border-box;
       page-break-after: always;
       break-after: page;
-      padding: 0;
+      padding: 10px;
     }
     .print-page:last-child,
     .print-page.final-page {
@@ -889,8 +888,8 @@ export const generateLedgerStatementHtml = (
           <div style="display: flex; align-items: center; gap: 10px;">
             <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 38px; height: 48px; object-fit: contain; flex-shrink: 0;" />
             <div>
-              <div class="comp-name">BUSSY BEE</div>
-              <div class="comp-sub">Wholesale & Retail Trading • Sivakasi</div>
+              <div class="comp-name">${getSettingsCompanyDisplayName()}</div>
+              <div class="comp-sub">BUSSY BEE</div>
               <div class="report-heading">ACCOUNT STATEMENT: ${customerName.toUpperCase()}</div>
               ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
             </div>
@@ -924,7 +923,8 @@ export const generateLedgerStatementHtml = (
         <div class="subsequent-header">
           <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0F172A; padding-bottom: 4px; margin-bottom: 5px;">
             <div>
-              <span style="font-size: 15px; font-weight: 900; color: #0B4DB7;">BUSSY BEE</span>
+              <span style="font-size: 15px; font-weight: 900; color: #0B4DB7;">${getSettingsCompanyDisplayName()}</span>
+              <span style="font-size: 10px; font-weight: 700; color: #64748B; margin-left: 6px;">(BUSSY BEE)</span>
               <span style="font-size: 10.5px; font-weight: 700; color: #475569; margin-left: 8px;">• ACCOUNT STATEMENT: ${customerName.toUpperCase()}</span>
               ${dateRangeText ? `<span class="date-badge" style="margin-left: 8px; font-size: 9px; padding: 1px 6px;">${dateRangeText}</span>` : ''}
             </div>
@@ -1033,7 +1033,7 @@ export const generateLedgerStatementHtml = (
       box-sizing: border-box;
       page-break-after: always;
       break-after: page;
-      padding: 0;
+      padding: 10px;
     }
     .print-page:last-child,
     .print-page.final-page {
@@ -1279,11 +1279,11 @@ export const generateLedgerWhatsAppPdfHtml = (
   const fontStack =
     '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   const cellStyle =
-    'border: 1px solid #CBD5E1; padding: 7px 6px; color: #0F172A; background-color: #FFFFFF; font-weight: 400; font-size: 9.5px; line-height: 1.35; vertical-align: middle; font-variant-numeric: tabular-nums;';
+    'border: 1px solid #CBD5E1; padding: 7px 5px; color: #0F172A; background-color: #FFFFFF; font-weight: 400; font-size: 11.5px; line-height: 1.35; vertical-align: middle; font-variant-numeric: tabular-nums;';
   const thStyle =
-    'border: 1px solid #CBD5E1; border-bottom: 1.5px solid #94A3B8; padding: 8px 6px; color: #475569; background-color: #FFFFFF; font-weight: 400; font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.05em; text-align: left; vertical-align: middle;';
+    'border: 1px solid #CBD5E1; border-bottom: 1.5px solid #94A3B8; padding: 8px 5px; color: #475569; background-color: #FFFFFF; font-weight: 400; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; text-align: left; vertical-align: middle;';
   const totalCellStyle =
-    'border: 1px solid #CBD5E1; border-top: 1.5px solid #94A3B8; padding: 7px 6px; color: #0F172A; background-color: #FFFFFF; font-weight: 400; font-size: 9.5px; vertical-align: middle; font-variant-numeric: tabular-nums;';
+    'border: 1px solid #CBD5E1; border-top: 1.5px solid #94A3B8; padding: 7px 5px; color: #0F172A; background-color: #FFFFFF; font-weight: 400; font-size: 11.5px; vertical-align: middle; font-variant-numeric: tabular-nums;';
 
   const pagesHtml = Array.from({ length: totalPages })
     .map((_, pageIdx) => {
@@ -1320,22 +1320,22 @@ export const generateLedgerWhatsAppPdfHtml = (
 
           return `
             <tr style="page-break-inside: avoid;">
-              <td style="${cellStyle} text-align: center; width: 28px; color: #64748B;">${globalIdx + 1}</td>
-              <td style="${cellStyle} text-align: center; width: 68px; color: #334155;">${entry.date || '-'}</td>
-              <td style="${cellStyle} width: 112px; word-break: break-word;">${entry.customerName || '-'}</td>
-              <td style="${cellStyle} width: 108px; font-size: 9px; color: #475569; word-break: break-word;">${entry.address || '-'}</td>
-              <td style="${cellStyle} text-align: center; width: 72px; color: #334155;">${paymentTypeDisplay}</td>
-              <td style="${cellStyle} width: 95px; font-size: 9px; color: #475569; word-break: break-word;">${transferToDisplay}</td>
-              <td style="${cellStyle} text-align: right; width: 82px;">${deb > 0 ? `₹ ${deb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
-              <td style="${cellStyle} text-align: right; width: 82px;">${cred > 0 ? `₹ ${cred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
-              <td style="${cellStyle} text-align: right; width: 90px;">₹ ${entry.balance || '0.00'}</td>
+              <td style="${cellStyle} text-align: center; width: 4%; color: #64748B;">${globalIdx + 1}</td>
+              <td style="${cellStyle} text-align: center; width: 10%; color: #334155;">${entry.date || '-'}</td>
+              <td style="${cellStyle} width: 15%; word-break: break-word;">${entry.customerName || '-'}</td>
+              <td style="${cellStyle} width: 14%; font-size: 11px; color: #475569; word-break: break-word;">${entry.address || '-'}</td>
+              <td style="${cellStyle} text-align: center; width: 10%; color: #334155;">${paymentTypeDisplay}</td>
+              <td style="${cellStyle} width: 13%; font-size: 11px; color: #475569; word-break: break-word;">${transferToDisplay}</td>
+              <td style="${cellStyle} text-align: right; width: 11%;">${deb > 0 ? `₹ ${deb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
+              <td style="${cellStyle} text-align: right; width: 11%;">${cred > 0 ? `₹ ${cred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '-'}</td>
+              <td style="${cellStyle} text-align: right; width: 12%;">₹ ${entry.balance || '0.00'}</td>
             </tr>
           `;
         })
         .join('');
 
       return `
-        <div class="${isFinalPage ? 'final-page' : 'print-page'}" style="width: 100%; box-sizing: border-box; padding: 24px 26px; background-color: #FFFFFF; color: #0F172A; font-family: ${fontStack}; font-weight: 400; ${isFinalPage ? 'page-break-after: auto; break-after: auto;' : 'page-break-after: always; break-after: page;'}">
+        <div class="${isFinalPage ? 'final-page' : 'print-page'}" style="width: 100%; box-sizing: border-box; padding: 10px; background-color: #FFFFFF; color: #0F172A; font-family: ${fontStack}; font-weight: 400; ${isFinalPage ? 'page-break-after: auto; break-after: auto;' : 'page-break-after: always; break-after: page;'}">
           ${
             isFirstPage
               ? `
@@ -1343,16 +1343,16 @@ export const generateLedgerWhatsAppPdfHtml = (
             <div style="display: flex; align-items: center; gap: 12px;">
               <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 44px; height: 55px; object-fit: contain; flex-shrink: 0;" />
               <div>
-                <div style="font-size: 20px; font-weight: 400; color: #0F172A; letter-spacing: 0.04em; line-height: 1.15;">BUSSY BEE</div>
-                <div style="font-size: 11px; font-weight: 400; color: #475569; margin-top: 4px; letter-spacing: 0.02em; line-height: 1.3;">${settingsCompanyName}</div>
+                <div style="font-size: 21px; font-weight: 400; color: #0F172A; letter-spacing: 0.03em; line-height: 1.15;">${settingsCompanyName.toUpperCase()}</div>
+                <div style="font-size: 11px; font-weight: 400; color: #475569; margin-top: 3px; letter-spacing: 0.08em; line-height: 1.3;">BUSSY BEE</div>
               </div>
             </div>
             <div style="text-align: right;">
-              <div style="font-size: 8.5px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.2;">Account Statement</div>
-              <div style="font-size: 13.5px; font-weight: 400; color: #0F172A; margin-top: 3px; letter-spacing: -0.01em; line-height: 1.2;">${displayCustomer}</div>
+              <div style="font-size: 10.5px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.1em; line-height: 1.2;">Account Statement</div>
+              <div style="font-size: 16px; font-weight: 400; color: #0F172A; margin-top: 3px; letter-spacing: -0.01em; line-height: 1.2;">${displayCustomer}</div>
               ${
                 dateRangeText
-                  ? `<div style="display: inline-block; margin-top: 5px; padding: 2px 8px; border: 1px solid #CBD5E1; border-radius: 999px; font-size: 9px; font-weight: 400; color: #475569;">${dateRangeText}</div>`
+                  ? `<div style="display: inline-block; margin-top: 5px; padding: 2px 8px; border: 1px solid #CBD5E1; border-radius: 999px; font-size: 11px; font-weight: 400; color: #475569;">${dateRangeText}</div>`
                   : ''
               }
             </div>
@@ -1360,38 +1360,38 @@ export const generateLedgerWhatsAppPdfHtml = (
 
           <div style="display: flex; gap: 10px; margin-bottom: 14px; width: 100%; box-sizing: border-box;">
             <div style="flex: 1; border: 1px solid #CBD5E1; border-radius: 8px; padding: 9px 12px; background-color: #FFFFFF;">
-              <div style="font-size: 8px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; line-height: 1.2;">Total Purchases · Debit</div>
-              <div style="font-size: 13.5px; font-weight: 400; color: #0F172A; margin-top: 4px; font-variant-numeric: tabular-nums;">₹ ${totalDeb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+              <div style="font-size: 10px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; line-height: 1.2;">Total Purchases · Debit</div>
+              <div style="font-size: 16px; font-weight: 400; color: #0F172A; margin-top: 4px; font-variant-numeric: tabular-nums;">₹ ${totalDeb.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
             </div>
             <div style="flex: 1; border: 1px solid #CBD5E1; border-radius: 8px; padding: 9px 12px; background-color: #FFFFFF;">
-              <div style="font-size: 8px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; line-height: 1.2;">Total Received · Credit</div>
-              <div style="font-size: 13.5px; font-weight: 400; color: #0F172A; margin-top: 4px; font-variant-numeric: tabular-nums;">₹ ${totalCred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+              <div style="font-size: 10px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; line-height: 1.2;">Total Received · Credit</div>
+              <div style="font-size: 16px; font-weight: 400; color: #0F172A; margin-top: 4px; font-variant-numeric: tabular-nums;">₹ ${totalCred.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
             </div>
             <div style="flex: 1; border: 1px solid #94A3B8; border-radius: 8px; padding: 9px 12px; background-color: #FFFFFF;">
-              <div style="font-size: 8px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; line-height: 1.2;">Net Balance · ${statusText}</div>
-              <div style="font-size: 13.5px; font-weight: 400; color: #0F172A; margin-top: 4px; font-variant-numeric: tabular-nums;">₹ ${Math.abs(netBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+              <div style="font-size: 10px; font-weight: 400; color: #64748B; text-transform: uppercase; letter-spacing: 0.07em; line-height: 1.2;">Net Balance · ${statusText}</div>
+              <div style="font-size: 16px; font-weight: 400; color: #0F172A; margin-top: 4px; font-variant-numeric: tabular-nums;">₹ ${Math.abs(netBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
             </div>
           </div>`
               : `
           <div style="display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #94A3B8; padding-bottom: 8px; margin-bottom: 12px;">
-            <div style="font-size: 13px; font-weight: 400; color: #0F172A; letter-spacing: 0.02em;">BUSSY BEE · ${settingsCompanyName}</div>
-            <div style="font-size: 10.5px; font-weight: 400; color: #475569;">Account Statement · ${displayCustomer}</div>
+            <div style="font-size: 15px; font-weight: 400; color: #0F172A; letter-spacing: 0.02em;">${settingsCompanyName.toUpperCase()} · BUSSY BEE</div>
+            <div style="font-size: 12.5px; font-weight: 400; color: #475569;">Account Statement · ${displayCustomer}</div>
           </div>`
           }
 
           <div style="border: 1px solid #94A3B8; border-radius: 8px; overflow: hidden; background-color: #FFFFFF;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 9.5px; table-layout: fixed; background-color: #FFFFFF; color: #0F172A; font-weight: 400; margin: -1px;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 11.5px; table-layout: fixed; background-color: #FFFFFF; color: #0F172A; font-weight: 400; margin: -1px;">
               <thead>
                 <tr>
-                  <th style="${thStyle} text-align: center; width: 28px;">#</th>
-                  <th style="${thStyle} text-align: center; width: 68px;">Date</th>
-                  <th style="${thStyle} width: 112px;">Customer</th>
-                  <th style="${thStyle} width: 108px;">Address</th>
-                  <th style="${thStyle} text-align: center; width: 72px;">Mode</th>
-                  <th style="${thStyle} width: 95px;">Transfer To</th>
-                  <th style="${thStyle} text-align: right; width: 82px;">Debit (Dr)</th>
-                  <th style="${thStyle} text-align: right; width: 82px;">Credit (Cr)</th>
-                  <th style="${thStyle} text-align: right; width: 90px;">Balance (₹)</th>
+                  <th style="${thStyle} text-align: center; width: 4%;">#</th>
+                  <th style="${thStyle} text-align: center; width: 10%;">Date</th>
+                  <th style="${thStyle} width: 15%;">Customer</th>
+                  <th style="${thStyle} width: 14%;">Address</th>
+                  <th style="${thStyle} text-align: center; width: 10%;">Mode</th>
+                  <th style="${thStyle} width: 13%;">Transfer To</th>
+                  <th style="${thStyle} text-align: right; width: 11%;">Debit (Dr)</th>
+                  <th style="${thStyle} text-align: right; width: 11%;">Credit (Cr)</th>
+                  <th style="${thStyle} text-align: right; width: 12%;">Balance (₹)</th>
                 </tr>
               </thead>
               <tbody>
@@ -1432,15 +1432,15 @@ export const generateLedgerWhatsAppPdfHtml = (
           <div style="display: flex; justify-content: space-between; margin-top: 28px; padding: 0 18px; page-break-inside: avoid;">
             <div style="text-align: center; width: 155px;">
               <div style="border-top: 1px solid #CBD5E1; margin-bottom: 5px;"></div>
-              <div style="font-size: 8.5px; font-weight: 400; color: #64748B; letter-spacing: 0.04em; text-transform: uppercase;">Customer Verification</div>
+              <div style="font-size: 10px; font-weight: 400; color: #64748B; letter-spacing: 0.04em; text-transform: uppercase;">Customer Verification</div>
             </div>
             <div style="text-align: center; width: 155px;">
               <div style="border-top: 1px solid #CBD5E1; margin-bottom: 5px;"></div>
-              <div style="font-size: 8.5px; font-weight: 400; color: #64748B; letter-spacing: 0.04em; text-transform: uppercase;">Checked & Verified By</div>
+              <div style="font-size: 10px; font-weight: 400; color: #64748B; letter-spacing: 0.04em; text-transform: uppercase;">Checked & Verified By</div>
             </div>
             <div style="text-align: center; width: 155px;">
               <div style="border-top: 1px solid #CBD5E1; margin-bottom: 5px;"></div>
-              <div style="font-size: 8.5px; font-weight: 400; color: #64748B; letter-spacing: 0.04em; text-transform: uppercase;">Authorized Signatory</div>
+              <div style="font-size: 10px; font-weight: 400; color: #64748B; letter-spacing: 0.04em; text-transform: uppercase;">Authorized Signatory</div>
             </div>
           </div>`
               : ''
@@ -1537,7 +1537,7 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
           <td class="text-center" style="font-weight:800; color:#0B4DB7; width:52px;">#${p.billNo || '-'}</td>
           <td class="text-center" style="width:65px; color:#334155;">${p.date || '-'}</td>
           <td style="font-weight:700; color:#0F172A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px;">${p.customerName || '-'}</td>
-          <td style="color:#475569; font-size:9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px;">${prodDisplay}</td>
+          <td style="color:#475569; font-size:11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px;">${prodDisplay}</td>
           <td class="text-center" style="width:38px; font-weight:700;">${p.caseCount || '-'}</td>
           <td class="text-right" style="width:72px; color:#334155;">₹ ${subAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
           <td class="text-center" style="width:42px; color:${packStr !== '-' ? '#0284C7' : '#94A3B8'}; font-weight:600;">${packStr}</td>
@@ -1557,8 +1557,8 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
           <div style="display: flex; align-items: center; gap: 10px;">
             <img src="${getBussyBeeLogoUrl()}" alt="Bussy Bee Logo" style="width: 38px; height: 48px; object-fit: contain; flex-shrink: 0;" />
             <div>
-              <div class="comp-name">BUSSY BEE</div>
-              <div class="comp-sub">Wholesale & Retail Trading • Sivakasi</div>
+              <div class="comp-name">${getSettingsCompanyDisplayName()}</div>
+              <div class="comp-sub">BUSSY BEE</div>
               <div class="report-heading">PARTICULARS BILLS MASTER REPORT</div>
               ${dateRangeText ? `<div class="date-badge">${dateRangeText}</div>` : ''}
             </div>
@@ -1590,7 +1590,8 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
         <div class="subsequent-header">
           <div style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0F172A; padding-bottom: 4px; margin-bottom: 5px;">
             <div>
-              <span style="font-size: 15px; font-weight: 900; color: #0B4DB7;">BUSSY BEE</span>
+              <span style="font-size: 15px; font-weight: 900; color: #0B4DB7;">${getSettingsCompanyDisplayName()}</span>
+              <span style="font-size: 10px; font-weight: 700; color: #64748B; margin-left: 6px;">(BUSSY BEE)</span>
               <span style="font-size: 10.5px; font-weight: 700; color: #475569; margin-left: 8px;">• PARTICULARS BILLS MASTER REPORT</span>
               ${dateRangeText ? `<span class="date-badge" style="margin-left: 8px; font-size: 9px; padding: 1px 6px;">${dateRangeText}</span>` : ''}
             </div>
@@ -1698,7 +1699,7 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
       box-sizing: border-box;
       page-break-after: always;
       break-after: page;
-      padding: 0;
+      padding: 10px;
     }
     .print-page:last-child,
     .print-page.final-page {
@@ -1747,14 +1748,14 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
       line-height: 1.1;
     }
     .comp-sub {
-      font-size: 9px;
+      font-size: 10.5px;
       font-weight: 700;
       color: #475569;
       text-transform: uppercase;
       letter-spacing: 0.08em;
     }
     .report-heading {
-      font-size: 12px;
+      font-size: 13.5px;
       font-weight: 800;
       color: #0F172A;
       margin-top: 2px;
@@ -1766,13 +1767,13 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
       border: 1px solid #BFDBFE;
       padding: 1px 6px;
       border-radius: 4px;
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 700;
       margin-top: 2px;
     }
     .meta-box {
       text-align: right;
-      font-size: 9.5px;
+      font-size: 11px;
       color: #334155;
       line-height: 1.35;
     }
@@ -1793,14 +1794,14 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
       background-color: #F8FAFC;
     }
     .kpi-title {
-      font-size: 7.5px;
+      font-size: 9px;
       font-weight: 700;
       color: #64748B;
       text-transform: uppercase;
       line-height: 1.2;
     }
     .kpi-val {
-      font-size: 11.5px;
+      font-size: 13px;
       font-weight: 900;
       color: #0F172A;
       margin-top: 1px;
@@ -1808,7 +1809,7 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
     .data-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 9.5px;
+      font-size: 11px;
       border: 1.5px solid #0F172A;
       table-layout: fixed;
     }
@@ -1825,7 +1826,7 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
       background-color: #0F172A;
       color: #FFFFFF;
       font-weight: 800;
-      font-size: 9px;
+      font-size: 10.5px;
       padding: 4px 3px;
       border: 1px solid #0F172A;
       text-align: left;
@@ -1849,7 +1850,7 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
       background-color: #F1F5F9 !important;
       color: #0F172A !important;
       border: 1px solid #CBD5E1 !important;
-      font-size: 9.5px;
+      font-size: 11px;
       font-weight: 800;
       padding: 3px 3px;
       height: 23px;
@@ -1858,7 +1859,7 @@ export const generateParticularsListPrintHtml = (particulars: any[], dateRangeTe
       background-color: #0F172A !important;
       color: #FFFFFF !important;
       border: 1px solid #0F172A !important;
-      font-size: 10px;
+      font-size: 11.5px;
       font-weight: 900;
       padding: 4px 3px;
       height: 24px;
@@ -1934,7 +1935,8 @@ export const generateCompaniesListPrintHtml = (companies: any[]): string => {
 <body>
   <div class="header">
     <div>
-      <div style="font-size:24px; font-weight:900; color:#0B4DB7;">BUSSY BEE</div>
+      <div style="font-size:24px; font-weight:900; color:#0B4DB7;">${getSettingsCompanyDisplayName()}</div>
+      <div style="font-size:11px; font-weight:700; color:#64748B; letter-spacing:0.08em;">BUSSY BEE</div>
       <h2 style="font-size:15px; margin-top:2px;">COMPANIES DIRECTORY</h2>
     </div>
     <div style="text-align:right; font-size:11.5px;">
@@ -2002,7 +2004,8 @@ export const generateProductsListPrintHtml = (products: any[]): string => {
 <body>
   <div class="header">
     <div>
-      <div style="font-size:24px; font-weight:900; color:#0B4DB7;">BUSSY BEE</div>
+      <div style="font-size:24px; font-weight:900; color:#0B4DB7;">${getSettingsCompanyDisplayName()}</div>
+      <div style="font-size:11px; font-weight:700; color:#64748B; letter-spacing:0.08em;">BUSSY BEE</div>
       <h2 style="font-size:15px; margin-top:2px;">PRODUCTS PRICE CATALOG</h2>
     </div>
     <div style="text-align:right; font-size:11.5px;">
@@ -2056,7 +2059,15 @@ const triggerBrowserPrint = (htmlContent: string) => {
     doc.write(htmlContent);
     doc.close();
 
+    let hasPrinted = false;
+    let safetyTimer: ReturnType<typeof setTimeout> | null = null;
     const doPrint = () => {
+      if (hasPrinted) return;
+      hasPrinted = true;
+      if (safetyTimer) {
+        clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
       setTimeout(() => {
         iframe?.contentWindow?.focus();
         iframe?.contentWindow?.print();
@@ -2086,8 +2097,8 @@ const triggerBrowserPrint = (htmlContent: string) => {
         }
       });
 
-      // Safety timeout
-      setTimeout(doPrint, 1200);
+      // Safety fallback in case an image stalls
+      safetyTimer = setTimeout(doPrint, 1200);
     }
   }
 };

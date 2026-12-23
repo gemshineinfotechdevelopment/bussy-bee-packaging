@@ -18,8 +18,14 @@ import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { BillPrintTemplate, type BillPrintData } from './BillPrintTemplate';
 import { WhatsAppConnectDialog } from './WhatsAppConnectDialog';
+import { WhatsAppPreviewDialog } from './WhatsAppPreviewDialog';
 import { printBillDirectly } from '../utils/printUtils';
-import { shareBillOnWhatsApp } from '../utils/whatsappUtils';
+import {
+  buildBillWhatsAppPayload,
+  downloadPdfFromHtml,
+  shareToWhatsApp,
+  type WhatsAppPayload,
+} from '../utils/whatsappUtils';
 
 interface BillPrintModalProps {
   open: boolean;
@@ -32,6 +38,10 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [sharing, setSharing] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [waPreviewOpen, setWaPreviewOpen] = useState(false);
+  const [waPreviewPayload, setWaPreviewPayload] = useState<WhatsAppPayload | null>(null);
+  const [pendingWaPayload, setPendingWaPayload] = useState<WhatsAppPayload | null>(null);
   const [waConnectOpen, setWaConnectOpen] = useState(false);
   const [waToast, setWaToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({
     open: false,
@@ -91,7 +101,7 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
     printBillDirectly(currentBillWithTrader);
   };
 
-  const handleShareWhatsApp = async () => {
+  const handleShareWhatsApp = () => {
     const billId = bill?._id || bill?.id;
     if (billId && onSaveBillTraderInfo) {
       onSaveBillTraderInfo(billId, {
@@ -101,20 +111,52 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
       });
     }
 
+    const targetPhone =
+      currentBillWithTrader.customerMobile ||
+      currentBillWithTrader.customerPhone ||
+      bill?.customerMobile ||
+      bill?.customerPhone ||
+      '';
+    const payload = buildBillWhatsAppPayload(currentBillWithTrader, targetPhone);
+    setWaPreviewPayload(payload);
+    setWaPreviewOpen(true);
+  };
+
+  const handleDownloadFromPreview = async (payload: WhatsAppPayload) => {
+    try {
+      setDownloadingPdf(true);
+      const ok = await downloadPdfFromHtml(payload.html, payload.fileName);
+      setWaToast({
+        open: true,
+        message: ok ? `Downloaded ${payload.fileName}` : 'Failed to generate PDF.',
+        severity: ok ? 'success' : 'error',
+      });
+    } catch {
+      setWaToast({ open: true, message: 'Failed to generate PDF.', severity: 'error' });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleSendWhatsAppFromPreview = async (payloadToSend: WhatsAppPayload) => {
     try {
       setSharing(true);
-      const targetPhone = currentBillWithTrader.customerMobile || currentBillWithTrader.customerPhone || bill?.customerMobile || bill?.customerPhone || '';
-      const waResult = await shareBillOnWhatsApp(currentBillWithTrader, targetPhone);
+      const waResult = await shareToWhatsApp(payloadToSend);
       if (waResult?.notConnected) {
+        setPendingWaPayload(payloadToSend);
+        setWaPreviewOpen(false);
         setWaConnectOpen(true);
       } else if (waResult?.error) {
         setWaToast({ open: true, message: waResult.error, severity: 'error' });
-      } else if (waResult?.sentDirect) {
-        setWaToast({
-          open: true,
-          message: `Bill text & PDF sent directly to ${currentBillWithTrader.customerName} (${targetPhone}) on WhatsApp!`,
-          severity: 'success',
-        });
+      } else {
+        setWaPreviewOpen(false);
+        if (waResult?.sentDirect) {
+          setWaToast({
+            open: true,
+            message: `Bill text & PDF sent directly to ${currentBillWithTrader.customerName}${payloadToSend.phone ? ` (${payloadToSend.phone})` : ''} on WhatsApp!`,
+            severity: 'success',
+          });
+        }
       }
     } catch (err) {
       console.error('Failed to share bill on WhatsApp:', err);
@@ -453,13 +495,32 @@ export const BillPrintModal: React.FC<BillPrintModalProps> = ({ open, onClose, b
         </DialogActions>
       </Dialog>
 
+      <WhatsAppPreviewDialog
+        open={waPreviewOpen}
+        mode="whatsapp"
+        payload={waPreviewPayload}
+        customerName={currentBillWithTrader.customerName}
+        sending={sharing}
+        downloading={downloadingPdf}
+        onClose={() => setWaPreviewOpen(false)}
+        onDownload={handleDownloadFromPreview}
+        onSend={handleSendWhatsAppFromPreview}
+      />
+
       <WhatsAppConnectDialog
         open={waConnectOpen}
-        onClose={() => setWaConnectOpen(false)}
-        onConnected={() => {
+        onClose={() => {
           setWaConnectOpen(false);
-          setWaToast({ open: true, message: 'WhatsApp linked! Sending bill PDF...', severity: 'info' });
-          void handleShareWhatsApp();
+          setPendingWaPayload(null);
+        }}
+        onConnected={() => {
+          const payloadToSend = pendingWaPayload;
+          setWaConnectOpen(false);
+          setPendingWaPayload(null);
+          if (payloadToSend) {
+            setWaToast({ open: true, message: 'WhatsApp linked! Sending bill PDF...', severity: 'info' });
+            void handleSendWhatsAppFromPreview(payloadToSend);
+          }
         }}
       />
 

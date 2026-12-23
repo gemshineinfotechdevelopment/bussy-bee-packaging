@@ -52,10 +52,10 @@ export const generatePdfBlobFromHtml = async (html: string, fileName: string): P
       const cleanFileName = fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`;
       const isLandscape = html.includes('size: A4 landscape') || html.includes('landscape');
       const isBillEstimate = html.includes('class="bill-wrapper"');
-      // For A4 Estimate Bill with 1cm (10mm) margins all around, content width = 190mm (718px at 96dpi)
-      const targetWidth = isLandscape ? 1123 : (isBillEstimate ? 718 : 794);
-      const targetHeight = isLandscape ? 794 : (isBillEstimate ? 1036 : 1123);
-      const pdfMargin = isBillEstimate ? 10 : 0;
+      // 10mm outer PDF padding on all sides (printable width: 190mm = 718px portrait, 277mm = 1047px landscape)
+      const targetWidth = isLandscape ? 1047 : 718;
+      const targetHeight = isLandscape ? 718 : 1036;
+      const pdfMargin = 10;
 
       const iframe = document.createElement('iframe');
       iframe.style.position = 'fixed';
@@ -84,7 +84,8 @@ export const generatePdfBlobFromHtml = async (html: string, fileName: string): P
       if (doc.body) {
         doc.body.style.width = `${targetWidth}px`;
         doc.body.style.margin = '0';
-        doc.body.style.padding = '0';
+        doc.body.style.padding = '10px';
+        doc.body.style.boxSizing = 'border-box';
         doc.body.style.backgroundColor = '#FFFFFF';
       }
 

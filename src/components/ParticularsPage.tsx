@@ -40,6 +40,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import {
   CustomersApi,
@@ -506,6 +507,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   });
   const [waSending, setWaSending] = useState(false);
   const [pdfDownloading, setPdfDownloading] = useState(false);
+  const [openPendingDueModal, setOpenPendingDueModal] = useState(false);
 
   // Update customer when initialCustomerName prop changes (using render-time adjustment to avoid cascading effect renders)
   const [prevInitialCustomerProp, setPrevInitialCustomerProp] = useState<string | undefined>(initialCustomerName);
@@ -825,6 +827,94 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       count: sortedAccountDetails.length,
     };
   }, [sortedAccountDetails]);
+
+  // Overdue Customers (> 10 days since last transaction with net pending due > 0)
+  const overduePendingDueList = useMemo(() => {
+    const now = new Date();
+    const todayStartMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+    const byCustomer = new Map<
+      string,
+      {
+        customerName: string;
+        address: string;
+        totalDebit: number;
+        totalCredit: number;
+        latestTimestamp: number;
+        lastDate: string;
+        entries: any[];
+      }
+    >();
+
+    sortedAccountDetails.forEach((row: any) => {
+      const rawName = String(row.customerName || '').trim();
+      if (!rawName) return;
+      const key = rawName.toLowerCase();
+      const deb = parseFloat(String(row.debit || '0').replace(/,/g, '')) || 0;
+      const cred = parseFloat(String(row.credit || '0').replace(/,/g, '')) || 0;
+      const parsedDateTs = parseDateToTimestamp(row.date);
+      const fallbackTs = row.createdAt ? new Date(row.createdAt).getTime() : 0;
+      const rowTs = parsedDateTs || fallbackTs;
+
+      const existing = byCustomer.get(key);
+      if (!existing) {
+        byCustomer.set(key, {
+          customerName: rawName,
+          address: row.address || '',
+          totalDebit: deb,
+          totalCredit: cred,
+          latestTimestamp: rowTs,
+          lastDate: row.date || '-',
+          entries: [row],
+        });
+      } else {
+        existing.totalDebit += deb;
+        existing.totalCredit += cred;
+        if (!existing.address && row.address) existing.address = row.address;
+        if (rowTs > existing.latestTimestamp) {
+          existing.latestTimestamp = rowTs;
+          existing.lastDate = row.date || '-';
+        }
+        existing.entries.push(row);
+      }
+    });
+
+    const overdue: Array<{
+      customerName: string;
+      address: string;
+      mobile: string;
+      lastDate: string;
+      daysOverdue: number;
+      pendingDueAmount: number;
+      entries: any[];
+    }> = [];
+
+    byCustomer.forEach((group, key) => {
+      const dueAmount = group.totalDebit - group.totalCredit;
+      if (dueAmount <= 0 || !group.latestTimestamp) return;
+      const lastD = new Date(group.latestTimestamp);
+      const lastStartMs = new Date(lastD.getFullYear(), lastD.getMonth(), lastD.getDate()).getTime();
+      const daysOverdue = Math.floor((todayStartMs - lastStartMs) / MS_PER_DAY);
+      if (daysOverdue > 10) {
+        const custMatch = customerOptions.find((c) => c.name.trim().toLowerCase() === key);
+        overdue.push({
+          customerName: group.customerName,
+          address: custMatch?.address || group.address || '-',
+          mobile: custMatch?.mobile || '',
+          lastDate: group.lastDate,
+          daysOverdue,
+          pendingDueAmount: dueAmount,
+          entries: group.entries,
+        });
+      }
+    });
+
+    return overdue.sort((a, b) => {
+      if (b.daysOverdue !== a.daysOverdue) return b.daysOverdue - a.daysOverdue;
+      return b.pendingDueAmount - a.pendingDueAmount;
+    });
+  }, [sortedAccountDetails, customerOptions]);
 
   const handleSelectCustomerClick = () => {
     if (!selectedCustomerId && !currentCustomerName) {
@@ -4059,13 +4149,20 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     <Button
                       variant="contained"
                       disableElevation
-                      onClick={() => handlePreviewLedgerStatement()}
-                      startIcon={<VisibilityRoundedIcon sx={{ fontSize: '18px !important', color: '#0B4DB7' }} />}
+                      onClick={() => setOpenPendingDueModal(true)}
+                      startIcon={
+                        <WarningAmberRoundedIcon
+                          sx={{
+                            fontSize: '18px !important',
+                            color: overduePendingDueList.length > 0 ? '#DC2626' : '#0F172A',
+                          }}
+                        />
+                      }
                       sx={{
                         flex: { xs: 1, sm: 'none' },
                         minWidth: 0,
                         backgroundColor: '#FFFFFF',
-                        color: '#0B4DB7',
+                        color: overduePendingDueList.length > 0 ? '#DC2626' : '#0F172A',
                         fontSize: { xs: '12px', sm: '13px' },
                         fontWeight: 700,
                         textTransform: 'none',
@@ -4075,11 +4172,13 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                         whiteSpace: 'nowrap',
                         lineHeight: 1.2,
                         '&:hover': {
-                          backgroundColor: '#F8FAFC',
+                          backgroundColor: '#FEF2F2',
                         },
                       }}
                     >
-                      Preview
+                      {overduePendingDueList.length > 0
+                        ? `Pending Due (${overduePendingDueList.length})`
+                        : 'Pending Due'}
                     </Button>
                     <Button
                       variant="contained"
@@ -5953,6 +6052,222 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         onDownload={handleDownloadPdfPayload}
         onSend={handleSendWhatsAppFromPreview}
       />
+
+      {/* Pending Due (> 10 Days Overdue) Modal */}
+      <Dialog
+        open={openPendingDueModal}
+        onClose={() => setOpenPendingDueModal(false)}
+        maxWidth="md"
+        fullWidth
+        slotProps={{
+          paper: {
+            sx: {
+              borderRadius: '12px',
+              overflow: 'hidden',
+              maxHeight: '88vh',
+              display: 'flex',
+              flexDirection: 'column',
+            },
+          },
+        }}
+      >
+        <DialogTitle
+          sx={{
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            backgroundColor: '#B91C1C',
+            color: '#FFFFFF',
+            py: 1.5,
+            px: 2.5,
+          }}
+        >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, flexWrap: 'wrap' }}>
+            <WarningAmberRoundedIcon sx={{ fontSize: 22, color: '#FEF08A' }} />
+            <Box>
+              <Typography sx={{ fontSize: '15.5px', fontWeight: 700, color: '#FFFFFF', lineHeight: 1.2 }}>
+                Pending Due Customers (&gt; 10 Days Overdue)
+              </Typography>
+              <Typography sx={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.85)' }}>
+                Customers with outstanding balance and no transaction in the last 10+ days
+              </Typography>
+            </Box>
+          </Box>
+          <IconButton
+            size="small"
+            onClick={() => setOpenPendingDueModal(false)}
+            sx={{ color: '#FFFFFF', '&:hover': { backgroundColor: 'rgba(255,255,255,0.12)' } }}
+          >
+            <CloseRoundedIcon sx={{ fontSize: 20 }} />
+          </IconButton>
+        </DialogTitle>
+
+        <DialogContent sx={{ p: 0, flex: '1 1 auto', overflowY: 'auto', backgroundColor: '#FFFFFF' }}>
+          {overduePendingDueList.length === 0 ? (
+            <Box sx={{ py: 6, px: 3, textAlign: 'center' }}>
+              <CheckRoundedIcon sx={{ fontSize: 40, color: '#16A34A', mb: 1 }} />
+              <Typography sx={{ fontSize: '15px', fontWeight: 700, color: '#0F172A' }}>
+                No Overdue Pending Dues (&gt; 10 Days)
+              </Typography>
+              <Typography sx={{ fontSize: '13px', color: '#64748B', mt: 0.5 }}>
+                All customers either have settled/advance balances or transacted within the last 10 days.
+              </Typography>
+            </Box>
+          ) : (
+            <TableContainer>
+              <Table size="small" stickyHeader>
+                <TableHead>
+                  <TableRow>
+                    <TableCell align="center" sx={{ fontWeight: 700, fontSize: '11.5px', color: '#1E293B', backgroundColor: '#F8FAFC', width: '52px' }}>
+                      #
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 700, fontSize: '11.5px', color: '#1E293B', backgroundColor: '#F8FAFC' }}>
+                      CUSTOMER NAME
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontWeight: 700, fontSize: '11.5px', color: '#1E293B', backgroundColor: '#F8FAFC' }}>
+                      LAST DATE
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontWeight: 700, fontSize: '11.5px', color: '#1E293B', backgroundColor: '#F8FAFC' }}>
+                      OVERDUE
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700, fontSize: '11.5px', color: '#1E293B', backgroundColor: '#F8FAFC' }}>
+                      PENDING DUE AMOUNT
+                    </TableCell>
+                    <TableCell align="center" sx={{ fontWeight: 700, fontSize: '11.5px', color: '#1E293B', backgroundColor: '#F8FAFC', width: '110px' }}>
+                      ACTION
+                    </TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {overduePendingDueList.map((item, idx) => (
+                    <TableRow
+                      key={item.customerName}
+                      sx={{ '&:hover': { backgroundColor: '#FEF2F2' } }}
+                    >
+                      <TableCell align="center" sx={{ fontSize: '12.5px', color: '#64748B', py: 1.4 }}>
+                        {idx + 1}
+                      </TableCell>
+                      <TableCell sx={{ py: 1.4 }}>
+                        <Typography sx={{ fontSize: '13.5px', fontWeight: 700, color: '#0F172A' }}>
+                          {item.customerName}
+                        </Typography>
+                        {item.address && item.address !== '-' && (
+                          <Typography sx={{ fontSize: '11.5px', color: '#64748B' }}>
+                            {item.address}{item.mobile ? ` · ${item.mobile}` : ''}
+                          </Typography>
+                        )}
+                      </TableCell>
+                      <TableCell align="center" sx={{ fontSize: '13px', fontWeight: 600, color: '#334155', py: 1.4 }}>
+                        {item.lastDate}
+                      </TableCell>
+                      <TableCell align="center" sx={{ py: 1.4 }}>
+                        <Chip
+                          label={`${item.daysOverdue} Days`}
+                          size="small"
+                          sx={{
+                            backgroundColor: '#FEE2E2',
+                            color: '#DC2626',
+                            fontWeight: 700,
+                            fontSize: '11.5px',
+                            height: '24px',
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontSize: '14px', fontWeight: 800, color: '#DC2626', py: 1.4 }}>
+                        ₹ {item.pendingDueAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </TableCell>
+                      <TableCell align="center" sx={{ py: 1.4 }}>
+                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.7 }}>
+                          <Tooltip title="Send Statement on WhatsApp" arrow>
+                            <IconButton
+                              size="small"
+                              onClick={() => {
+                                setOpenPendingDueModal(false);
+                                void handleShareLedgerWhatsApp(item.entries, item.customerName);
+                              }}
+                              sx={{
+                                backgroundColor: '#25D366',
+                                color: '#FFFFFF',
+                                borderRadius: '4px',
+                                width: '26px',
+                                height: '24px',
+                                p: 0,
+                                '&:hover': { backgroundColor: '#1EBE5D' },
+                              }}
+                            >
+                              <WhatsAppIcon sx={{ fontSize: 15 }} />
+                            </IconButton>
+                          </Tooltip>
+                          <Tooltip title="Filter in Account Details" arrow>
+                            <IconButton
+                              size="small"
+                              onClick={() => {
+                                setAccountFilterCustomer(item.customerName);
+                                setAccountCustomerInput(item.customerName);
+                                fetchAccounts(item.customerName);
+                                setOpenPendingDueModal(false);
+                              }}
+                              sx={{
+                                backgroundColor: '#0B4DB7',
+                                color: '#FFFFFF',
+                                borderRadius: '4px',
+                                width: '26px',
+                                height: '24px',
+                                p: 0,
+                                '&:hover': { backgroundColor: '#083B8D' },
+                              }}
+                            >
+                              <VisibilityRoundedIcon sx={{ fontSize: 15 }} />
+                            </IconButton>
+                          </Tooltip>
+                        </Box>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </DialogContent>
+
+        <DialogActions
+          sx={{
+            flexShrink: 0,
+            px: 2.5,
+            py: 1.5,
+            backgroundColor: '#F8FAFC',
+            borderTop: '1px solid #E2E8F0',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Typography sx={{ fontSize: '13px', fontWeight: 700, color: '#0F172A' }}>
+            Total Overdue ({overduePendingDueList.length}):{' '}
+            <span style={{ color: '#DC2626' }}>
+              ₹{' '}
+              {overduePendingDueList
+                .reduce((sum, item) => sum + item.pendingDueAmount, 0)
+                .toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </Typography>
+          <Button
+            variant="contained"
+            disableElevation
+            onClick={() => setOpenPendingDueModal(false)}
+            sx={{
+              backgroundColor: '#0F172A',
+              color: '#FFFFFF',
+              textTransform: 'none',
+              fontWeight: 700,
+              fontSize: '13px',
+              borderRadius: '6px',
+              px: 2.5,
+            }}
+          >
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       {/* Instant WhatsApp QR Link Dialog (auto-sends pending PDF right after scanning) */}
       <WhatsAppConnectDialog

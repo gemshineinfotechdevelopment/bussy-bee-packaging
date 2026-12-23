@@ -51,7 +51,8 @@ export const WhatsAppPreviewDialog: FC<WhatsAppPreviewDialogProps> = ({
 }) => {
   const [phoneInput, setPhoneInput] = useState(payload?.phone || '');
   const [messageInput, setMessageInput] = useState(payload?.text || '');
-  const [showMessageEditor, setShowMessageEditor] = useState(false);
+  const [showMessageEditor, setShowMessageEditor] = useState(true);
+  const [iframeHeight, setIframeHeight] = useState(650);
   const [prevSyncKey, setPrevSyncKey] = useState<{ open: boolean; payload: WhatsAppPayload | null }>({
     open,
     payload,
@@ -63,9 +64,31 @@ export const WhatsAppPreviewDialog: FC<WhatsAppPreviewDialogProps> = ({
     if (open && payload) {
       setPhoneInput(payload.phone || '');
       setMessageInput(payload.text || '');
-      setShowMessageEditor(false);
+      setShowMessageEditor(true);
+      setIframeHeight(650);
     }
   }
+
+  const syncIframeHeight = () => {
+    try {
+      const doc = iframeRef.current?.contentDocument || iframeRef.current?.contentWindow?.document;
+      if (!doc) return;
+      const bodyH = doc.body?.scrollHeight || 0;
+      const docH = doc.documentElement?.scrollHeight || 0;
+      const measured = bodyH > 0 ? bodyH : docH;
+      if (measured > 0) {
+        setIframeHeight(measured + 24);
+      }
+    } catch {
+      // Ignore cross-origin measurement issues
+    }
+  };
+
+  const handleIframeLoad = () => {
+    syncIframeHeight();
+    setTimeout(syncIframeHeight, 150);
+    setTimeout(syncIframeHeight, 450);
+  };
 
   const handlePrintPreview = () => {
     try {
@@ -94,7 +117,8 @@ export const WhatsAppPreviewDialog: FC<WhatsAppPreviewDialogProps> = ({
           sx: {
             borderRadius: '12px',
             overflow: 'hidden',
-            height: { xs: '94vh', sm: '90vh' },
+            height: { xs: '94vh', sm: '92vh' },
+            maxHeight: '94vh',
             display: 'flex',
             flexDirection: 'column',
             backgroundColor: '#F8FAFC',
@@ -105,12 +129,13 @@ export const WhatsAppPreviewDialog: FC<WhatsAppPreviewDialogProps> = ({
       {/* Dialog Header */}
       <DialogTitle
         sx={{
+          flexShrink: 0,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           backgroundColor: isWhatsAppMode ? '#075E54' : '#0B4DB7',
           color: '#FFFFFF',
-          py: 1.4,
+          py: 1.2,
           px: 2.5,
         }}
       >
@@ -146,13 +171,14 @@ export const WhatsAppPreviewDialog: FC<WhatsAppPreviewDialogProps> = ({
       {isWhatsAppMode && (
         <Box
           sx={{
+            flexShrink: 0,
             px: 2.5,
-            py: 1.5,
+            py: 1.2,
             backgroundColor: '#FFFFFF',
             borderBottom: '1px solid #E2E8F0',
             display: 'flex',
             flexDirection: 'column',
-            gap: 1.2,
+            gap: 1,
           }}
         >
           <Box
@@ -200,12 +226,12 @@ export const WhatsAppPreviewDialog: FC<WhatsAppPreviewDialogProps> = ({
             </Button>
           </Box>
 
-          <Collapse in={showMessageEditor}>
+              <Collapse in={showMessageEditor}>
             <TextField
               fullWidth
               multiline
-              minRows={3}
-              maxRows={6}
+              minRows={2}
+              maxRows={3}
               size="small"
               label="WhatsApp Message Caption"
               value={messageInput}
@@ -226,36 +252,39 @@ export const WhatsAppPreviewDialog: FC<WhatsAppPreviewDialogProps> = ({
       {/* Rendered PDF / Print HTML Preview */}
       <DialogContent
         sx={{
-          p: { xs: 1, sm: 2 },
-          flex: 1,
+          p: { xs: 1.5, sm: 2.5 },
+          flex: '1 1 auto',
+          minHeight: 0,
           backgroundColor: '#E2E8F0',
-          display: 'flex',
-          justifyContent: 'center',
-          overflow: 'auto',
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          display: 'block',
         }}
       >
         <Box
           sx={{
             width: '100%',
             maxWidth: '840px',
-            minHeight: '100%',
+            mx: 'auto',
             backgroundColor: '#FFFFFF',
             borderRadius: '6px',
             boxShadow: '0 4px 16px rgba(15, 23, 42, 0.12)',
             overflow: 'hidden',
-            display: 'flex',
           }}
         >
           <iframe
             ref={iframeRef}
+            key={`${payload.title}-${payload.fileName}`}
             srcDoc={payload.html}
             title={payload.title}
+            onLoad={handleIframeLoad}
+            scrolling="no"
             style={{
               width: '100%',
-              height: '100%',
-              minHeight: '520px',
+              height: `${iframeHeight}px`,
               border: 'none',
               display: 'block',
+              pointerEvents: 'none',
             }}
           />
         </Box>
@@ -264,8 +293,9 @@ export const WhatsAppPreviewDialog: FC<WhatsAppPreviewDialogProps> = ({
       {/* Dialog Actions */}
       <DialogActions
         sx={{
+          flexShrink: 0,
           px: 2.5,
-          py: 1.5,
+          py: 1.3,
           backgroundColor: '#FFFFFF',
           borderTop: '1px solid #E2E8F0',
           justifyContent: 'space-between',

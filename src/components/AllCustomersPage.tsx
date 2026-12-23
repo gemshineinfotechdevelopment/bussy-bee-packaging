@@ -21,6 +21,8 @@ import {
   TextField,
   Chip,
   Autocomplete,
+  Snackbar,
+  Alert,
 } from '@mui/material';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -38,9 +40,16 @@ import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { CustomersApi, AccountsApi, CompaniesApi } from '../services/api';
 import { printCustomerListDirectly } from '../utils/printUtils';
-import { shareLedgerOnWhatsApp } from '../utils/whatsappUtils';
+import {
+  buildLedgerWhatsAppPayload,
+  downloadPdfFromHtml,
+  shareToWhatsApp,
+  type WhatsAppPayload,
+} from '../utils/whatsappUtils';
 import { DateRangePrintModal } from './DateRangePrintModal';
 import { DatePickerField } from './DatePickerField';
+import { WhatsAppPreviewDialog } from './WhatsAppPreviewDialog';
+import { WhatsAppConnectDialog } from './WhatsAppConnectDialog';
 import { INDIAN_STATES } from '../constants/appConstants';
 
 export interface CustomerFinancial {
@@ -108,6 +117,22 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
     notes: '',
   });
   const [paymentLoading, setPaymentLoading] = useState(false);
+
+  // WhatsApp Preview & Send State
+  const [waPreviewState, setWaPreviewState] = useState<{
+    open: boolean;
+    payload: WhatsAppPayload | null;
+    customerName?: string;
+  }>({ open: false, payload: null });
+  const [waSending, setWaSending] = useState(false);
+  const [waDownloading, setWaDownloading] = useState(false);
+  const [waConnectOpen, setWaConnectOpen] = useState(false);
+  const [pendingWaPayload, setPendingWaPayload] = useState<WhatsAppPayload | null>(null);
+  const [waToast, setWaToast] = useState<{
+    open: boolean;
+    message: string;
+    severity: 'success' | 'error' | 'info';
+  }>({ open: false, message: '', severity: 'success' });
 
   const fetchCustomers = async () => {
     try {
@@ -295,13 +320,74 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
     }
   };
 
-  // Share Customer Statement on WhatsApp
+  // Open Customer Statement WhatsApp Preview (only sends when user clicks Send)
   const handleShareCustomerWhatsApp = async (customer: CustomerFinancial) => {
     try {
       const ledgerData = await AccountsApi.getAll(customer.name);
-      await shareLedgerOnWhatsApp(customer.name, ledgerData || [], undefined, undefined, customer.mobile);
+      const payload = await buildLedgerWhatsAppPayload(
+        customer.name,
+        ledgerData || [],
+        undefined,
+        undefined,
+        customer.mobile
+      );
+      setWaPreviewState({
+        open: true,
+        payload,
+        customerName: customer.name,
+      });
     } catch (err) {
-      console.error('Failed to share customer statement on WhatsApp:', err);
+      console.error('Failed to prepare customer statement preview:', err);
+      setWaToast({
+        open: true,
+        message: 'Failed to load customer statement for WhatsApp preview.',
+        severity: 'error',
+      });
+    }
+  };
+
+  const handleDownloadWaPreviewPdf = async (payload: WhatsAppPayload) => {
+    try {
+      setWaDownloading(true);
+      const ok = await downloadPdfFromHtml(payload.html, payload.fileName);
+      setWaToast({
+        open: true,
+        message: ok ? `Downloaded ${payload.fileName}` : 'Failed to generate PDF.',
+        severity: ok ? 'success' : 'error',
+      });
+    } catch (err) {
+      console.error('Failed to download PDF:', err);
+      setWaToast({ open: true, message: 'Failed to generate PDF.', severity: 'error' });
+    } finally {
+      setWaDownloading(false);
+    }
+  };
+
+  const handleSendWaFromPreview = async (payloadToSend: WhatsAppPayload) => {
+    try {
+      setWaSending(true);
+      const res = await shareToWhatsApp(payloadToSend);
+      if (res?.notConnected) {
+        setPendingWaPayload(payloadToSend);
+        setWaPreviewState((prev) => ({ ...prev, open: false }));
+        setWaConnectOpen(true);
+      } else if (res?.error) {
+        setWaToast({ open: true, message: res.error, severity: 'error' });
+      } else {
+        setWaPreviewState((prev) => ({ ...prev, open: false }));
+        if (res?.sentDirect) {
+          setWaToast({
+            open: true,
+            message: `${payloadToSend.title} sent on WhatsApp${payloadToSend.phone ? ` (${payloadToSend.phone})` : ''}!`,
+            severity: 'success',
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Failed to send customer statement on WhatsApp:', err);
+      setWaToast({ open: true, message: 'Failed to send PDF on WhatsApp.', severity: 'error' });
+    } finally {
+      setWaSending(false);
     }
   };
 
@@ -1700,6 +1786,57 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
           );
         }}
       />
+
+      {/* WhatsApp Statement Preview Modal */}
+      <WhatsAppPreviewDialog
+        open={waPreviewState.open}
+        mode="whatsapp"
+        payload={waPreviewState.payload}
+        customerName={waPreviewState.customerName}
+        sending={waSending}
+        downloading={waDownloading}
+        onClose={() => setWaPreviewState((prev) => ({ ...prev, open: false }))}
+        onDownload={handleDownloadWaPreviewPdf}
+        onSend={handleSendWaFromPreview}
+      />
+
+      {/* Instant WhatsApp QR Link Dialog */}
+      <WhatsAppConnectDialog
+        open={waConnectOpen}
+        onClose={() => {
+          setWaConnectOpen(false);
+          setPendingWaPayload(null);
+        }}
+        onConnected={() => {
+          const payloadToSend = pendingWaPayload;
+          setWaConnectOpen(false);
+          setPendingWaPayload(null);
+          if (payloadToSend) {
+            setWaToast({
+              open: true,
+              message: 'WhatsApp linked! Sending statement PDF to customer...',
+              severity: 'info',
+            });
+            void handleSendWaFromPreview(payloadToSend);
+          }
+        }}
+      />
+
+      <Snackbar
+        open={waToast.open}
+        autoHideDuration={4000}
+        onClose={() => setWaToast((prev) => ({ ...prev, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          onClose={() => setWaToast((prev) => ({ ...prev, open: false }))}
+          severity={waToast.severity}
+          variant="filled"
+          sx={{ width: '100%', borderRadius: '8px', fontWeight: 600, fontSize: '13px' }}
+        >
+          {waToast.message}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 };
