@@ -12,6 +12,7 @@ import {
 import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
 import { CustomersApi } from '../services/api';
 import { INDIAN_STATES } from '../constants/appConstants';
+import { sanitizeMobileInput, isValidOptionalMobile } from '../utils/billFormatters';
 
 interface AddCustomerPageProps {
   onCancel?: () => void;
@@ -35,15 +36,20 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
   const handleChange = (field: string) => (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
+    const nextVal = field === 'mobileNumber' ? sanitizeMobileInput(e.target.value) : e.target.value;
     setFormData((prev) => ({
       ...prev,
-      [field]: e.target.value,
+      [field]: nextVal,
     }));
   };
 
   const handleSubmit = async () => {
     if (!formData.fullName.trim()) {
       alert('Please enter Customer Name / Business Name (Mandatory)');
+      return;
+    }
+    if (!isValidOptionalMobile(formData.mobileNumber)) {
+      alert('Please enter a valid 10-digit Mobile Number');
       return;
     }
 
@@ -209,9 +215,10 @@ export const AddCustomerPage: FC<AddCustomerPageProps> = ({
               >
                 <InputBase
                   fullWidth
-                  placeholder="e.g. +91 98765 43210"
+                  placeholder="e.g. 9876543210"
                   value={formData.mobileNumber}
                   onChange={handleChange('mobileNumber')}
+                  inputProps={{ inputMode: 'numeric', maxLength: 10 }}
                   sx={{
                     fontSize: '13.5px',
                     fontWeight: 500,

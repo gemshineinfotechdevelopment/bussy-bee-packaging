@@ -2,6 +2,16 @@
  * Formatting helpers shared by print templates and WhatsApp/PDF utilities.
  */
 
+export function sanitizeMobileInput(value: string): string {
+  return String(value || '').replace(/\D/g, '').slice(0, 10);
+}
+
+export function isValidOptionalMobile(value: string): boolean {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return true;
+  return /^\d{10}$/.test(trimmed);
+}
+
 export function formatStateName(state?: string): string {
   if (!state) return '-';
   const clean = state

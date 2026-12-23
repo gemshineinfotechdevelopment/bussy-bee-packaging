@@ -51,6 +51,7 @@ import { DatePickerField } from './DatePickerField';
 import { WhatsAppPreviewDialog } from './WhatsAppPreviewDialog';
 import { WhatsAppConnectDialog } from './WhatsAppConnectDialog';
 import { INDIAN_STATES } from '../constants/appConstants';
+import { sanitizeMobileInput, isValidOptionalMobile } from '../utils/billFormatters';
 
 export interface CustomerFinancial {
   _id?: string;
@@ -233,6 +234,10 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
 
     if (!editFormData.name.trim()) {
       alert('Please fill in Customer Name');
+      return;
+    }
+    if (!isValidOptionalMobile(editFormData.mobile)) {
+      alert('Please enter a valid 10-digit Mobile Number');
       return;
     }
 
@@ -1655,9 +1660,11 @@ export const AllCustomersPage: FC<AllCustomersPageProps> = ({
               <TextField
                 fullWidth
                 size="small"
+                placeholder="10-digit mobile number"
                 value={editFormData.mobile}
-                onChange={(e) => setEditFormData({ ...editFormData, mobile: e.target.value })}
+                onChange={(e) => setEditFormData({ ...editFormData, mobile: sanitizeMobileInput(e.target.value) })}
                 slotProps={{
+                  htmlInput: { inputMode: 'numeric', maxLength: 10 },
                   input: { sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' } },
                 }}
               />

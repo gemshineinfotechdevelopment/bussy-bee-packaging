@@ -34,6 +34,7 @@ import { printCustomerListDirectly } from '../utils/printUtils';
 import { DateRangePrintModal } from './DateRangePrintModal';
 import { DatePickerField } from './DatePickerField';
 import { INDIAN_STATES } from '../constants/appConstants';
+import { sanitizeMobileInput, isValidOptionalMobile } from '../utils/billFormatters';
 
 export interface Customer {
   _id?: string;
@@ -198,6 +199,10 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
 
     if (!editFormData.name.trim()) {
       alert('Please fill in Customer Name');
+      return;
+    }
+    if (!isValidOptionalMobile(editFormData.mobile)) {
+      alert('Please enter a valid 10-digit Mobile Number');
       return;
     }
 
@@ -1118,9 +1123,11 @@ export const CustomersPage: FC<CustomersPageProps> = ({ currentUser, onAddNew, o
               <TextField
                 fullWidth
                 size="small"
+                placeholder="10-digit mobile number"
                 value={editFormData.mobile}
-                onChange={(e) => setEditFormData({ ...editFormData, mobile: e.target.value })}
+                onChange={(e) => setEditFormData({ ...editFormData, mobile: sanitizeMobileInput(e.target.value) })}
                 slotProps={{
+                  htmlInput: { inputMode: 'numeric', maxLength: 10 },
                   input: { sx: { fontSize: '13.5px', fontWeight: 500, borderRadius: '6px' } },
                 }}
               />

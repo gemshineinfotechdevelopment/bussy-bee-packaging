@@ -66,6 +66,7 @@ import { DateRangePrintModal } from './DateRangePrintModal';
 import { DatePickerField } from './DatePickerField';
 import { WhatsAppConnectDialog } from './WhatsAppConnectDialog';
 import { INDIAN_STATES, PKT_UNIT_OPTIONS, TAX_PERCENT_OPTIONS } from '../constants/appConstants';
+import { sanitizeMobileInput, isValidOptionalMobile } from '../utils/billFormatters';
 
 export type ParticularSubTab =
   | 'Select Customer'
@@ -277,8 +278,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   }, [particularFilterCustomer, customerOptions]);
 
   // Subtab 2: Create Particular Form State
-  const [caseCount, setCaseCount] = useState<string>('0');
-  const [bundlesQty, setBundlesQty] = useState<string>('0');
+  const [caseCount, setCaseCount] = useState<string>('');
+  const [bundlesQty, setBundlesQty] = useState<string>('');
   const [company, setCompany] = useState<string>(
     () => localStorage.getItem('bussy_bee_company_name') || 'Sri Shanmuga Traders'
   );
@@ -297,8 +298,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
   const [customerState, setCustomerState] = useState<string>(() =>
     initialCustomerName ? localStorage.getItem('bussy_bee_particular_cust_state') || '' : ''
   );
-  const [transportName, setTransportName] = useState<string>(() => localStorage.getItem('bussy_bee_particular_transport') || '');
-  const [lrNo, setLrNo] = useState<string>(() => localStorage.getItem('bussy_bee_particular_lr_no') || '');
+  const [transportName, setTransportName] = useState<string>('');
+  const [lrNo, setLrNo] = useState<string>('');
   const [customerPhone, setCustomerPhone] = useState<string>(() =>
     initialCustomerName ? localStorage.getItem('bussy_bee_particular_cust_phone') || '' : ''
   );
@@ -1056,8 +1057,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       alert('Please select a Customer');
       return;
     }
-    if (!customerPhone || !customerPhone.trim()) {
-      alert('Please enter Customer Mobile / Phone Number (Mandatory)');
+    if (!isValidOptionalMobile(customerPhone)) {
+      alert('Please enter a valid 10-digit Mobile Number');
       return;
     }
     if (productRows.length === 0) {
@@ -1155,7 +1156,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         customerAddress: resolvedAddress,
         customerState: customerState.trim() || targetCustomer?.state || '',
         customerGst: customerGst.trim() || targetCustomer?.gst || '',
-        customerMobile: customerPhone.trim() || targetCustomer?.mobile || '+91 98765 43210',
+        customerMobile: customerPhone.trim() || targetCustomer?.mobile || '',
         customerPhone: customerPhone.trim() || targetCustomer?.mobile || '',
         companyName: company.trim() || 'Sri Shanmuga Traders',
         companyAddress: companyAddress.trim(),
@@ -1166,7 +1167,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         traderGst: companyGst.trim(),
         traderPhone: companyPhone.trim(),
         preparedBy: 'Admin',
-        phone: companyPhone.trim() || customerPhone.trim() || '+91 98765 43210',
+        phone: companyPhone.trim() || customerPhone.trim() || '',
         email: 'info@bussybee.com',
         website: 'www.bussybee.com',
         transport: transportName.trim() || '-',
@@ -1195,8 +1196,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       setSelectedProduct('');
       setHsnCode('');
       setProductRows([]);
-      setCaseCount('0');
-      setBundlesQty('0');
+      setCaseCount('');
+      setBundlesQty('');
       setTax('');
       setTaxPercent('');
       setTransportName('');
@@ -1717,12 +1718,14 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     setSelectedProduct('');
     setHsnCode('');
     setProductRows([]);
-    setCaseCount('0');
-    setBundlesQty('0');
+    setCaseCount('');
+    setBundlesQty('');
     setTax('');
     setTaxPercent('');
     setTransportName('');
     setLrNo('');
+    localStorage.removeItem('bussy_bee_particular_transport');
+    localStorage.removeItem('bussy_bee_particular_lr_no');
     setCustomerPan('');
     setCustomerPhone('');
     setCustomerAddress('');
@@ -1760,8 +1763,12 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     setCustomerPan(validVal(matchedCust?.pan) || validVal(row.customerPan) || '');
     setLrNo(row.lrNo && row.lrNo !== '-' ? row.lrNo : '');
     setTransportName(row.transport && row.transport !== '-' ? row.transport : (row.transportName || ''));
-    setBundlesQty(String(row.bundles || row.caseCount || '0'));
-    setCaseCount(String(row.caseCount || row.bundles || '0'));
+    setBundlesQty(
+      row.bundles && String(row.bundles) !== '0'
+        ? String(row.bundles)
+        : (row.caseCount && String(row.caseCount) !== '0' ? String(row.caseCount) : '')
+    );
+    setCaseCount(row.caseCount && String(row.caseCount) !== '0' ? String(row.caseCount) : '');
     setTax(row.tax ? String(row.tax).replace(/[^0-9.]/g, '') : '');
     setTaxPercent('');
 
@@ -1806,8 +1813,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       alert('Please select a Customer');
       return;
     }
-    if (!customerPhone || !customerPhone.trim()) {
-      alert('Please enter Customer Mobile / Phone Number (Mandatory)');
+    if (!isValidOptionalMobile(customerPhone)) {
+      alert('Please enter a valid 10-digit Mobile Number');
       return;
     }
     if (!customerState || !customerState.trim()) {
@@ -2641,21 +2648,23 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   />
                 </Box>
 
-                {/* 4. Mobile Number * */}
+                {/* 4. Mobile Number */}
                 <Box>
                   <Typography sx={{ fontSize: '12px', fontWeight: 600, color: '#475569', mb: 0.5 }}>
-                    Mobile Number <span style={{ color: '#DC2626' }}>*</span>
+                    Mobile Number
                   </Typography>
                   <TextField
                     fullWidth
                     size="small"
-                    placeholder="Customer Mobile Number"
+                    placeholder="10-digit Mobile Number"
                     value={customerPhone}
                     onChange={(e) => {
-                      setCustomerPhone(e.target.value);
-                      localStorage.setItem('bussy_bee_particular_cust_phone', e.target.value);
+                      const cleanPhone = sanitizeMobileInput(e.target.value);
+                      setCustomerPhone(cleanPhone);
+                      localStorage.setItem('bussy_bee_particular_cust_phone', cleanPhone);
                     }}
                     slotProps={{
+                      htmlInput: { inputMode: 'numeric', maxLength: 10 },
                       input: {
                         sx: {
                           fontSize: '13px',
@@ -2807,7 +2816,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     value={lrNo}
                     onChange={(e) => {
                       setLrNo(e.target.value);
-                      localStorage.setItem('bussy_bee_particular_lr_no', e.target.value);
                     }}
                     slotProps={{
                       input: {
@@ -2838,7 +2846,6 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     value={transportName}
                     onChange={(e) => {
                       setTransportName(e.target.value);
-                      localStorage.setItem('bussy_bee_particular_transport', e.target.value);
                     }}
                     slotProps={{
                       input: {
