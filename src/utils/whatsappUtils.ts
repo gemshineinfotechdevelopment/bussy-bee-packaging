@@ -178,6 +178,26 @@ export interface ShareWhatsAppResult {
   error?: string;
 }
 
+export interface WhatsAppPayload {
+  title: string;
+  text: string;
+  fileName: string;
+  html: string;
+  phone?: string;
+  billId?: string;
+}
+
+/**
+ * Generates a PDF file from rendered HTML and triggers a browser download directly.
+ */
+export const downloadPdfFromHtml = async (html: string, fileName: string): Promise<boolean> => {
+  const cleanFileName = fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`;
+  const pdfFile = await generatePdfBlobFromHtml(html, cleanFileName);
+  if (!pdfFile) return false;
+  triggerLocalPdfDownload(pdfFile, cleanFileName);
+  return true;
+};
+
 export const shareToWhatsApp = async (options: {
   title: string;
   text: string;
@@ -279,10 +299,9 @@ export const shareToWhatsApp = async (options: {
 };
 
 /**
- * 1. Share Particular Bill on WhatsApp matching exact printed invoice format
+ * Builds the message caption, PDF filename, and HTML document for a Particular Bill.
  */
-export const shareBillOnWhatsApp = async (bill: BillPrintData, phone?: string) => {
-  // Target customer's phone number
+export const buildBillWhatsAppPayload = (bill: BillPrintData, phone?: string): WhatsAppPayload => {
   const targetPhone = phone || bill.customerMobile || bill.customerPhone || '';
 
   // 1. Calculate Subtotal from Products or bill.amount
@@ -381,34 +400,40 @@ ${discountAmt > 0 ? `${discountLabel}: -₹${discountAmt.toLocaleString('en-IN',
 _Please find the detailed Estimate Bill PDF attached below._
 *${compHeader}*`;
 
-  if (!normalizeWhatsAppPhone(custPhone)) {
+  return {
+    title: `Bill #${bill.billNo} - ${bill.customerName}`,
+    text,
+    fileName: `Bill-${bill.billNo}-${(bill.customerName || 'Customer').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`,
+    html: generateBillHtml(bill),
+    phone: custPhone,
+    billId: bill._id || bill.id,
+  };
+};
+
+/**
+ * 1. Share Particular Bill on WhatsApp matching exact printed invoice format
+ */
+export const shareBillOnWhatsApp = async (bill: BillPrintData, phone?: string) => {
+  const payload = buildBillWhatsAppPayload(bill, phone);
+  if (!normalizeWhatsAppPhone(payload.phone)) {
     return {
       sentDirect: false,
       error: `Customer mobile number is missing for ${bill.customerName || 'this bill'}. Please add a valid mobile number first.`,
     };
   }
-
-  const html = generateBillHtml(bill);
-  return await shareToWhatsApp({
-    title: `Bill #${bill.billNo} - ${bill.customerName}`,
-    text,
-    fileName: `Bill-${bill.billNo}-${(bill.customerName || 'Customer').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`,
-    html,
-    phone: custPhone,
-    billId: bill._id || bill.id,
-  });
+  return await shareToWhatsApp(payload);
 };
 
 /**
- * 2. Share Account Ledger Statement on WhatsApp
+ * Builds the message caption, PDF filename, and HTML document for an Account Ledger Statement.
  */
-export const shareLedgerOnWhatsApp = async (
+export const buildLedgerWhatsAppPayload = async (
   customerName: string,
   accountDetails: any[],
   fromDate?: string,
   toDate?: string,
   phone?: string
-) => {
+): Promise<WhatsAppPayload> => {
   const totalDebit = accountDetails.reduce((sum, r) => sum + (parseFloat(String(r.debit).replace(/,/g, '')) || 0), 0);
   const totalCredit = accountDetails.reduce((sum, r) => sum + (parseFloat(String(r.credit).replace(/,/g, '')) || 0), 0);
   const netBalance = totalDebit - totalCredit;
@@ -448,25 +473,40 @@ _Generated on ${new Date().toLocaleDateString('en-GB')}_
     rangeLabel,
     companyName || 'Sri Shanmuga Traders'
   );
-  return await shareToWhatsApp({
+
+  return {
     title: `Account Statement - ${customerName}`,
     text,
     fileName: `Ledger-${customerName.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`,
     html,
     phone,
-  });
+  };
 };
 
 /**
- * 3. Share Particulars Statement / List on WhatsApp
+ * 2. Share Account Ledger Statement on WhatsApp
  */
-export const shareParticularsListOnWhatsApp = async (
+export const shareLedgerOnWhatsApp = async (
+  customerName: string,
+  accountDetails: any[],
+  fromDate?: string,
+  toDate?: string,
+  phone?: string
+) => {
+  const payload = await buildLedgerWhatsAppPayload(customerName, accountDetails, fromDate, toDate, phone);
+  return await shareToWhatsApp(payload);
+};
+
+/**
+ * Builds the message caption, PDF filename, and HTML document for a Particulars Bills List.
+ */
+export const buildParticularsListWhatsAppPayload = (
   customerName: string,
   particularDetails: any[],
   fromDate?: string,
   toDate?: string,
   phone?: string
-) => {
+): WhatsAppPayload => {
   const totalAmount = particularDetails.reduce(
     (sum, r) => sum + (parseFloat(String(r.total || r.amount).replace(/,/g, '')) || 0),
     0
@@ -488,13 +528,27 @@ _Generated on ${new Date().toLocaleDateString('en-GB')}_
 
   const rangeLabel = fromDate || toDate ? `${fromDate || ''} - ${toDate || ''}` : undefined;
   const html = generateParticularsListPrintHtml(particularDetails, rangeLabel);
-  await shareToWhatsApp({
+  return {
     title: `Particulars List - ${customerName}`,
     text,
     fileName: `Particulars-${customerName.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`,
     html,
     phone,
-  });
+  };
+};
+
+/**
+ * 3. Share Particulars Statement / List on WhatsApp
+ */
+export const shareParticularsListOnWhatsApp = async (
+  customerName: string,
+  particularDetails: any[],
+  fromDate?: string,
+  toDate?: string,
+  phone?: string
+) => {
+  const payload = buildParticularsListWhatsAppPayload(customerName, particularDetails, fromDate, toDate, phone);
+  return await shareToWhatsApp(payload);
 };
 
 /**

@@ -53,10 +53,14 @@ import { BillPrintModal } from './BillPrintModal';
 import type { BillPrintData } from './BillPrintTemplate';
 import { printBillDirectly, printLedgerStatementDirectly, printParticularsListDirectly, parseDateToTimestamp, isDateInRange } from '../utils/printUtils';
 import {
-  shareBillOnWhatsApp,
-  shareLedgerOnWhatsApp,
-  shareParticularsListOnWhatsApp,
+  shareToWhatsApp,
+  downloadPdfFromHtml,
+  buildBillWhatsAppPayload,
+  buildLedgerWhatsAppPayload,
+  buildParticularsListWhatsAppPayload,
+  type WhatsAppPayload,
 } from '../utils/whatsappUtils';
+import { WhatsAppPreviewDialog } from './WhatsAppPreviewDialog';
 import { DateRangePrintModal } from './DateRangePrintModal';
 import { DatePickerField } from './DatePickerField';
 import { WhatsAppConnectDialog } from './WhatsAppConnectDialog';
@@ -400,6 +404,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     return today.toLocaleDateString('en-GB').replace(/\//g, '-');
   });
   const [creditPaymentType, setCreditPaymentType] = useState<string>('Cash');
+  const [creditChequeNo, setCreditChequeNo] = useState<string>('');
+  const [creditChequeBank, setCreditChequeBank] = useState<string>('');
   const [savedAccounts, setSavedAccounts] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('bussy_bee_transfer_accounts');
@@ -487,7 +493,19 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     severity: 'success',
   });
   const [waConnectOpen, setWaConnectOpen] = useState(false);
-  const [pendingWaBillData, setPendingWaBillData] = useState<any | null>(null);
+  const [pendingWaPayload, setPendingWaPayload] = useState<WhatsAppPayload | null>(null);
+  const [docPreviewState, setDocPreviewState] = useState<{
+    open: boolean;
+    mode: 'whatsapp' | 'preview';
+    payload: WhatsAppPayload | null;
+    customerName?: string;
+  }>({
+    open: false,
+    mode: 'preview',
+    payload: null,
+  });
+  const [waSending, setWaSending] = useState(false);
+  const [pdfDownloading, setPdfDownloading] = useState(false);
 
   // Update customer when initialCustomerName prop changes (using render-time adjustment to avoid cascading effect renders)
   const [prevInitialCustomerProp, setPrevInitialCustomerProp] = useState<string | undefined>(initialCustomerName);
@@ -1151,23 +1169,44 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
       return;
     }
 
+    const showTransferTo = creditPaymentType === 'Bank Transfer' || creditPaymentType === 'NEFT / RTGS';
+    const isCheque = creditPaymentType === 'Cheque';
+    const chequeNoClean = creditChequeNo.trim();
+    const chequeBankClean = creditChequeBank.trim();
+    const resolvedTransferTo = showTransferTo
+      ? creditTransferredTo || ''
+      : isCheque
+        ? [chequeBankClean, chequeNoClean ? `Chq #${chequeNoClean}` : ''].filter(Boolean).join(' - ')
+        : '';
+    const resolvedCompanyName = showTransferTo
+      ? creditTransferredTo || ''
+      : isCheque
+        ? chequeBankClean
+        : '';
+    const resolvedReference = isCheque ? chequeNoClean : '';
+    const defaultCreditNote = resolvedTransferTo
+      ? `${creditPaymentType} received (${resolvedTransferTo})`
+      : `${creditPaymentType} received`;
+
     try {
       setCreditLoading(true);
       const res = await AccountsApi.addCredit({
         customerName: targetCust,
-        companyName: creditTransferredTo || '',
+        companyName: resolvedCompanyName,
         creditAmount: creditAmount.trim(),
         date: creditDate,
         paymentMode: creditPaymentType,
         paymentType: creditPaymentType,
-        transferredTo: creditTransferredTo,
-        reference: '',
-        notes: creditNotes ? creditNotes.trim() : `${creditPaymentType} received into ${creditTransferredTo || 'Account'}`,
+        transferredTo: resolvedTransferTo,
+        reference: resolvedReference,
+        notes: creditNotes ? creditNotes.trim() : defaultCreditNote,
       });
 
       alert(res?.message || 'Credit added successfully!');
       setCreditAmount('');
       setCreditNotes('');
+      setCreditChequeNo('');
+      setCreditChequeBank('');
       
       // Refresh all financial states
       fetchAccounts(accountFilterCustomer);
@@ -1311,103 +1350,131 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
     }
   };
 
-  // WhatsApp Share Handlers
-  const handleShareBillWhatsApp = async (billData: any) => {
+  const buildFormattedBillForActions = async (billData: any): Promise<{ formattedBill: BillPrintData; custPhone: string }> => {
+    const validVal = (v?: string) =>
+      v && String(v).trim() && String(v).trim().toUpperCase() !== 'N/A' && String(v).trim() !== '-'
+        ? String(v).trim()
+        : '';
+
+    let targetCustomer = customerOptions.find(
+      (c) =>
+        (c.id && billData.customerId && String(c.id) === String(billData.customerId)) ||
+        (c.name && billData.customerName && c.name.trim().toLowerCase() === billData.customerName.trim().toLowerCase())
+    );
+
+    let custPhone = validVal(targetCustomer?.mobile) || validVal(billData.customerPhone) || validVal(billData.customerMobile);
+    if (!custPhone && billData.customerName) {
+      try {
+        const freshCusts = await CustomersApi.getAll();
+        const found = (freshCusts || []).find(
+          (c: any) => c.name && c.name.trim().toLowerCase() === billData.customerName.trim().toLowerCase()
+        );
+        if (found) {
+          targetCustomer = {
+            id: found._id || found.id,
+            name: found.name,
+            address: found.address,
+            gst: found.gst,
+            mobile: found.mobile || found.phone || '',
+            aadhar: found.aadhar || '',
+            state: found.state || '',
+            pan: found.pan || '',
+          };
+          custPhone = validVal(found.mobile) || validVal(found.phone);
+        }
+      } catch {}
+    }
+
+    const custAddress = validVal(targetCustomer?.address) || validVal(billData.customerAddress) || '';
+    const custGst = validVal(targetCustomer?.gst) || validVal(targetCustomer?.aadhar) || validVal(targetCustomer?.pan) || validVal(billData.customerGst) || validVal(billData.customerAadhar) || validVal(billData.customerPan) || '';
+    const custState = validVal(targetCustomer?.state) || validVal(billData.customerState) || '';
+
+    const savedName = localStorage.getItem('bussy_bee_company_name');
+    const savedAddr = localStorage.getItem('bussy_bee_company_address');
+    const savedGst = localStorage.getItem('bussy_bee_company_gst');
+    const savedPhone = localStorage.getItem('bussy_bee_company_phone');
+
+    const compName = billData.traderName && billData.traderName !== 'BUSSY BEE'
+      ? billData.traderName
+      : (billData.companyName && billData.companyName !== 'BUSSY BEE'
+        ? billData.companyName
+        : (savedName || company || 'Sri Shanmuga Traders'));
+    const compAddr = billData.traderAddress || billData.companyAddress || savedAddr || companyAddress || '352, Amman Kovil Patti Middle Street, Sivakasi - 626123';
+    const compGst = billData.traderGst || billData.companyGst || savedGst || companyGst || '33BUMPR9147N1ZQ';
+    const compPhone = billData.traderPhone || billData.companyPhone || savedPhone || companyPhone || '';
+
+    const formattedBill: BillPrintData = {
+      id: billData._id || billData.id || '',
+      _id: billData._id || billData.id || '',
+      billNo: billData.billNo || '',
+      customerName: targetCustomer?.name || billData.customerName || currentCustomerName || 'General',
+      customerAddress: custAddress,
+      customerState: custState,
+      customerGst: custGst,
+      customerMobile: custPhone,
+      customerPhone: custPhone,
+      companyName: compName,
+      companyAddress: compAddr,
+      companyGst: compGst,
+      companyPhone: compPhone,
+      traderName: compName,
+      traderAddress: compAddr,
+      traderGst: compGst,
+      traderPhone: compPhone,
+      preparedBy: billData.preparedBy || 'Admin',
+      phone: compPhone || custPhone || '+91 98765 43210',
+      email: 'info@bussybee.com',
+      website: 'www.bussybee.com',
+      transport: billData.transport && billData.transport !== '-' ? billData.transport : '-',
+      lrNo: billData.lrNo && billData.lrNo !== '-' ? billData.lrNo : '-',
+      caseCount: billData.caseCount || billData.cases || (billData.products ? billData.products.reduce((acc: number, p: any) => acc + (parseFloat(p.quantity) || 0), 0) : 0),
+      date: billData.date || new Date().toISOString().split('T')[0],
+      products: (billData.products || []).map((p: any) => ({
+        particular: p.particular || p.particularName || p.name || 'Product',
+        hsn: p.hsn || '',
+        quantity: String(p.quantity || '0'),
+        rate: String(p.rate || '0'),
+        pktUnit: p.pktUnit || p.pkt || '-',
+        amount: String(p.amount || '0'),
+      })),
+      amount: billData.amount || billData.total || '0.00',
+      discount: billData.discount !== undefined && billData.discount !== null ? String(billData.discount) : '0',
+      packing: billData.packing !== undefined && billData.packing !== null ? String(billData.packing) : '0',
+      tax: billData.tax !== undefined && billData.tax !== null ? String(billData.tax) : '0',
+      total: billData.total || billData.amount || '0.00',
+    };
+
+    return { formattedBill, custPhone };
+  };
+
+  const handleDownloadPdfPayload = async (payload: WhatsAppPayload) => {
     try {
-      const validVal = (v?: string) =>
-        v && String(v).trim() && String(v).trim().toUpperCase() !== 'N/A' && String(v).trim() !== '-'
-          ? String(v).trim()
-          : '';
+      setPdfDownloading(true);
+      const ok = await downloadPdfFromHtml(payload.html, payload.fileName);
+      setPdfToast({
+        open: true,
+        message: ok ? `Downloaded ${payload.fileName}` : 'Failed to generate PDF for download.',
+        severity: ok ? 'success' : 'error',
+      });
+    } catch (err) {
+      console.error('Failed to download PDF:', err);
+      setPdfToast({
+        open: true,
+        message: 'Failed to generate PDF for download.',
+        severity: 'error',
+      });
+    } finally {
+      setPdfDownloading(false);
+    }
+  };
 
-      let targetCustomer = customerOptions.find(
-        (c) =>
-          (c.id && billData.customerId && String(c.id) === String(billData.customerId)) ||
-          (c.name && billData.customerName && c.name.trim().toLowerCase() === billData.customerName.trim().toLowerCase())
-      );
-
-      let custPhone = validVal(targetCustomer?.mobile) || validVal(billData.customerPhone) || validVal(billData.customerMobile);
-      if (!custPhone && billData.customerName) {
-        try {
-          const freshCusts = await CustomersApi.getAll();
-          const found = (freshCusts || []).find(
-            (c: any) => c.name && c.name.trim().toLowerCase() === billData.customerName.trim().toLowerCase()
-          );
-          if (found) {
-            targetCustomer = {
-              id: found._id || found.id,
-              name: found.name,
-              address: found.address,
-              gst: found.gst,
-              mobile: found.mobile || found.phone || '',
-              aadhar: found.aadhar || '',
-              state: found.state || '',
-              pan: found.pan || '',
-            };
-            custPhone = validVal(found.mobile) || validVal(found.phone);
-          }
-        } catch {}
-      }
-      const custAddress = validVal(targetCustomer?.address) || validVal(billData.customerAddress) || '';
-      const custGst = validVal(targetCustomer?.gst) || validVal(targetCustomer?.aadhar) || validVal(targetCustomer?.pan) || validVal(billData.customerGst) || validVal(billData.customerAadhar) || validVal(billData.customerPan) || '';
-      const custState = validVal(targetCustomer?.state) || validVal(billData.customerState) || '';
-
-      const savedName = localStorage.getItem('bussy_bee_company_name');
-      const savedAddr = localStorage.getItem('bussy_bee_company_address');
-      const savedGst = localStorage.getItem('bussy_bee_company_gst');
-      const savedPhone = localStorage.getItem('bussy_bee_company_phone');
-
-      const compName = billData.traderName && billData.traderName !== 'BUSSY BEE'
-        ? billData.traderName
-        : (billData.companyName && billData.companyName !== 'BUSSY BEE'
-          ? billData.companyName
-          : (savedName || company || 'Sri Shanmuga Traders'));
-      const compAddr = billData.traderAddress || billData.companyAddress || savedAddr || companyAddress || '352, Amman Kovil Patti Middle Street, Sivakasi - 626123';
-      const compGst = billData.traderGst || billData.companyGst || savedGst || companyGst || '33BUMPR9147N1ZQ';
-      const compPhone = billData.traderPhone || billData.companyPhone || savedPhone || companyPhone || '';
-
-      const formattedBill: BillPrintData = {
-        id: billData._id || billData.id || '',
-        _id: billData._id || billData.id || '',
-        billNo: billData.billNo || '',
-        customerName: targetCustomer?.name || billData.customerName || currentCustomerName || 'General',
-        customerAddress: custAddress,
-        customerState: custState,
-        customerGst: custGst,
-        customerMobile: custPhone,
-        customerPhone: custPhone,
-        companyName: compName,
-        companyAddress: compAddr,
-        companyGst: compGst,
-        companyPhone: compPhone,
-        traderName: compName,
-        traderAddress: compAddr,
-        traderGst: compGst,
-        traderPhone: compPhone,
-        preparedBy: billData.preparedBy || 'Admin',
-        phone: compPhone || custPhone || '+91 98765 43210',
-        email: 'info@bussybee.com',
-        website: 'www.bussybee.com',
-        transport: billData.transport && billData.transport !== '-' ? billData.transport : '-',
-        lrNo: billData.lrNo && billData.lrNo !== '-' ? billData.lrNo : '-',
-        caseCount: billData.caseCount || billData.cases || (billData.products ? billData.products.reduce((acc: number, p: any) => acc + (parseFloat(p.quantity) || 0), 0) : 0),
-        date: billData.date || new Date().toISOString().split('T')[0],
-        products: (billData.products || []).map((p: any) => ({
-          particular: p.particular || p.particularName || p.name || 'Product',
-          hsn: p.hsn || '',
-          quantity: String(p.quantity || '0'),
-          rate: String(p.rate || '0'),
-          pktUnit: p.pktUnit || p.pkt || '-',
-          amount: String(p.amount || '0'),
-        })),
-        amount: billData.amount || billData.total || '0.00',
-        discount: billData.discount !== undefined && billData.discount !== null ? String(billData.discount) : '0',
-        packing: billData.packing !== undefined && billData.packing !== null ? String(billData.packing) : '0',
-        tax: billData.tax !== undefined && billData.tax !== null ? String(billData.tax) : '0',
-        total: billData.total || billData.amount || '0.00',
-      };
-      const waResult = await shareBillOnWhatsApp(formattedBill, custPhone);
+  const handleSendWhatsAppFromPreview = async (payloadToSend: WhatsAppPayload) => {
+    try {
+      setWaSending(true);
+      const waResult = await shareToWhatsApp(payloadToSend);
       if (waResult?.notConnected) {
-        setPendingWaBillData(billData);
+        setPendingWaPayload(payloadToSend);
+        setDocPreviewState((prev) => ({ ...prev, open: false }));
         setWaConnectOpen(true);
       } else if (waResult?.error) {
         setPdfToast({
@@ -1415,48 +1482,141 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
           message: waResult.error,
           severity: 'error',
         });
-      } else if (waResult?.sentDirect) {
-        setPdfToast({
-          open: true,
-          message: `Bill text & PDF sent directly to ${formattedBill.customerName} (${custPhone}) on WhatsApp!`,
-          severity: 'success',
-        });
+      } else {
+        setDocPreviewState((prev) => ({ ...prev, open: false }));
+        if (waResult?.sentDirect) {
+          setPdfToast({
+            open: true,
+            message: `${payloadToSend.title} sent on WhatsApp${payloadToSend.phone ? ` (${payloadToSend.phone})` : ''}!`,
+            severity: 'success',
+          });
+        }
       }
     } catch (err) {
-      console.error('Failed to share bill on WhatsApp:', err);
+      console.error('Failed to send on WhatsApp:', err);
+      setPdfToast({
+        open: true,
+        message: 'Failed to send PDF on WhatsApp.',
+        severity: 'error',
+      });
+    } finally {
+      setWaSending(false);
     }
   };
 
-  const handleShareParticularsListWhatsApp = async () => {
+  // WhatsApp Preview & Download Handlers (never auto-send on WhatsApp click)
+  const handleShareBillWhatsApp = async (billData: any) => {
+    try {
+      const { formattedBill, custPhone } = await buildFormattedBillForActions(billData);
+      const payload = buildBillWhatsAppPayload(formattedBill, custPhone);
+      setDocPreviewState({
+        open: true,
+        mode: 'whatsapp',
+        payload,
+        customerName: formattedBill.customerName,
+      });
+    } catch (err) {
+      console.error('Failed to open WhatsApp preview for bill:', err);
+    }
+  };
+
+  const handleDownloadBillPdf = async (billData: any) => {
+    try {
+      const { formattedBill, custPhone } = await buildFormattedBillForActions(billData);
+      const payload = buildBillWhatsAppPayload(formattedBill, custPhone);
+      await handleDownloadPdfPayload(payload);
+    } catch (err) {
+      console.error('Failed to download bill PDF:', err);
+    }
+  };
+
+  const handleShareParticularsListWhatsApp = () => {
     try {
       const cust = particularFilterCustomer && particularFilterCustomer !== 'ALL' ? particularFilterCustomer : 'All Customers';
-      await shareParticularsListOnWhatsApp(cust, sortedParticularDetails);
+      const targetCustomer = customerOptions.find((c) => c.name.toLowerCase() === cust.toLowerCase());
+      const payload = buildParticularsListWhatsAppPayload(
+        cust,
+        sortedParticularDetails,
+        undefined,
+        undefined,
+        targetCustomer?.mobile
+      );
+      setDocPreviewState({
+        open: true,
+        mode: 'whatsapp',
+        payload,
+        customerName: cust,
+      });
     } catch (err) {
-      console.error('Failed to share particulars on WhatsApp:', err);
+      console.error('Failed to open particulars WhatsApp preview:', err);
     }
   };
 
-  const handleShareLedgerWhatsApp = async () => {
+  const handleDownloadParticularsListPdf = async () => {
     try {
-      const cust =
-        accountFilterCustomer && accountFilterCustomer !== 'ALL'
-          ? accountFilterCustomer
-          : currentCustomerName || 'All Customers';
-      const targetCustomer = customerOptions.find((c) => c.name.toLowerCase() === cust.toLowerCase());
-      const res = await shareLedgerOnWhatsApp(cust, sortedAccountDetails, undefined, undefined, targetCustomer?.mobile);
-      if (res?.notConnected) {
-        setWaConnectOpen(true);
-      } else if (res?.error) {
-        setPdfToast({ open: true, message: res.error, severity: 'error' });
-      } else if (res?.sentDirect) {
-        setPdfToast({
-          open: true,
-          message: `Account statement PDF sent to ${cust} (${targetCustomer?.mobile}) on WhatsApp!`,
-          severity: 'success',
-        });
-      }
+      const cust = particularFilterCustomer && particularFilterCustomer !== 'ALL' ? particularFilterCustomer : 'All Customers';
+      const payload = buildParticularsListWhatsAppPayload(cust, sortedParticularDetails);
+      await handleDownloadPdfPayload(payload);
     } catch (err) {
-      console.error('Failed to share ledger on WhatsApp:', err);
+      console.error('Failed to download particulars PDF:', err);
+    }
+  };
+
+  const resolveLedgerTarget = (rowsOverride?: any[], customerOverride?: string) => {
+    const cust =
+      customerOverride ||
+      (accountFilterCustomer && accountFilterCustomer !== 'ALL'
+        ? accountFilterCustomer
+        : currentCustomerName || 'All Customers');
+    const rows = rowsOverride || sortedAccountDetails;
+    const targetCustomer = customerOptions.find((c) => c.name.toLowerCase() === cust.trim().toLowerCase());
+    return { cust, rows, targetPhone: targetCustomer?.mobile };
+  };
+
+  const handleOpenLedgerModal = async (
+    mode: 'whatsapp' | 'preview',
+    rowsOverride?: any[],
+    customerOverride?: string
+  ) => {
+    try {
+      const { cust, rows, targetPhone } = resolveLedgerTarget(rowsOverride, customerOverride);
+      const payload = await buildLedgerWhatsAppPayload(
+        cust,
+        rows,
+        accountStartDate || undefined,
+        accountEndDate || undefined,
+        targetPhone
+      );
+      setDocPreviewState({
+        open: true,
+        mode,
+        payload,
+        customerName: cust,
+      });
+    } catch (err) {
+      console.error('Failed to build ledger preview:', err);
+    }
+  };
+
+  const handleShareLedgerWhatsApp = (rowsOverride?: any[], customerOverride?: string) =>
+    handleOpenLedgerModal('whatsapp', rowsOverride, customerOverride);
+
+  const handlePreviewLedgerStatement = (rowsOverride?: any[], customerOverride?: string) =>
+    handleOpenLedgerModal('preview', rowsOverride, customerOverride);
+
+  const handleDownloadLedgerPdf = async (rowsOverride?: any[], customerOverride?: string) => {
+    try {
+      const { cust, rows, targetPhone } = resolveLedgerTarget(rowsOverride, customerOverride);
+      const payload = await buildLedgerWhatsAppPayload(
+        cust,
+        rows,
+        accountStartDate || undefined,
+        accountEndDate || undefined,
+        targetPhone
+      );
+      await handleDownloadPdfPayload(payload);
+    } catch (err) {
+      console.error('Failed to download ledger PDF:', err);
     }
   };
 
@@ -3866,6 +4026,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     sx={{
                       display: 'flex',
                       alignItems: 'center',
+                      flexWrap: 'wrap',
                       gap: 1.2,
                       width: { xs: '100%', sm: 'auto' },
                     }}
@@ -3873,7 +4034,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     <Button
                       variant="contained"
                       disableElevation
-                      onClick={handleShareLedgerWhatsApp}
+                      onClick={() => handleShareLedgerWhatsApp()}
                       startIcon={<WhatsAppIcon sx={{ fontSize: '18px !important', color: '#FFFFFF' }} />}
                       sx={{
                         flex: { xs: 1, sm: 'none' },
@@ -3894,6 +4055,56 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                       }}
                     >
                       Share on WhatsApp
+                    </Button>
+                    <Button
+                      variant="contained"
+                      disableElevation
+                      onClick={() => handlePreviewLedgerStatement()}
+                      startIcon={<VisibilityRoundedIcon sx={{ fontSize: '18px !important', color: '#0B4DB7' }} />}
+                      sx={{
+                        flex: { xs: 1, sm: 'none' },
+                        minWidth: 0,
+                        backgroundColor: '#FFFFFF',
+                        color: '#0B4DB7',
+                        fontSize: { xs: '12px', sm: '13px' },
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        px: { xs: 1.2, sm: 2 },
+                        py: 0.7,
+                        borderRadius: '6px',
+                        whiteSpace: 'nowrap',
+                        lineHeight: 1.2,
+                        '&:hover': {
+                          backgroundColor: '#F8FAFC',
+                        },
+                      }}
+                    >
+                      Preview
+                    </Button>
+                    <Button
+                      variant="contained"
+                      disableElevation
+                      onClick={() => handleDownloadLedgerPdf()}
+                      startIcon={<DownloadRoundedIcon sx={{ fontSize: '18px !important', color: '#0F172A' }} />}
+                      sx={{
+                        flex: { xs: 1, sm: 'none' },
+                        minWidth: 0,
+                        backgroundColor: '#FFFFFF',
+                        color: '#0F172A',
+                        fontSize: { xs: '12px', sm: '13px' },
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        px: { xs: 1.2, sm: 2 },
+                        py: 0.7,
+                        borderRadius: '6px',
+                        whiteSpace: 'nowrap',
+                        lineHeight: 1.2,
+                        '&:hover': {
+                          backgroundColor: '#F8FAFC',
+                        },
+                      }}
+                    >
+                      Download
                     </Button>
                     <Button
                       variant="contained"
@@ -4053,8 +4264,8 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                         STATUS
                       </TableCell>
                     )}
-                    <TableCell align="center" sx={{ py: 1.5, px: { xs: 2, sm: 3 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: '70px' }}>
-                      DELETE
+                    <TableCell align="center" sx={{ py: 1.5, px: { xs: 1.5, sm: 2 }, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', width: isAmountVisible ? '150px' : '70px' }}>
+                      ACTION
                     </TableCell>
                   </TableRow>
                 </TableHead>
@@ -4222,28 +4433,118 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                               })()}
                             </TableCell>
                           )}
-                          <TableCell align="center" sx={{ py: 1.6, px: { xs: 2, sm: 3 }, borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
-                            <Tooltip title="Delete Record" arrow>
-                              <IconButton
-                                size="small"
-                                onClick={() => handleDeleteAccountEntry(rowId)}
-                                sx={{
-                                  color: '#64748B',
-                                  backgroundColor: '#F8FAFC',
-                                  border: '1px solid #E2E8F0',
-                                  borderRadius: '6px',
-                                  p: 0.7,
-                                  transition: 'all 0.15s ease',
-                                  '&:hover': {
-                                    color: '#DC2626',
-                                    backgroundColor: '#FEF2F2',
-                                    borderColor: '#FECACA',
-                                  },
-                                }}
-                              >
-                                <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
-                              </IconButton>
-                            </Tooltip>
+                          <TableCell align="center" sx={{ py: 1.6, px: { xs: 1.5, sm: 2 }, borderBottom: isLast ? 'none' : '1px solid #EEF2F6' }}>
+                            <Box sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 0.6 }}>
+                              {isAmountVisible && (
+                                <>
+                                  <Tooltip title="Share Statement on WhatsApp" arrow>
+                                    <IconButton
+                                      size="small"
+                                      onClick={() => {
+                                        const rowCust = row.customerName || 'All Customers';
+                                        const matchedRows = sortedAccountDetails.filter(
+                                          (r: any) =>
+                                            (r.customerName || '').trim().toLowerCase() === rowCust.trim().toLowerCase()
+                                        );
+                                        handleShareLedgerWhatsApp(
+                                          matchedRows.length > 0 ? matchedRows : [row],
+                                          rowCust
+                                        );
+                                      }}
+                                      sx={{
+                                        backgroundColor: '#25D366',
+                                        color: '#FFFFFF',
+                                        borderRadius: '4px',
+                                        width: '24px',
+                                        height: '22px',
+                                        p: 0,
+                                        '&:hover': { backgroundColor: '#1EBE5D' },
+                                      }}
+                                    >
+                                      <WhatsAppIcon sx={{ fontSize: 14 }} />
+                                    </IconButton>
+                                  </Tooltip>
+
+                                  <Tooltip title="Preview Statement" arrow>
+                                    <IconButton
+                                      size="small"
+                                      onClick={() => {
+                                        const rowCust = row.customerName || 'All Customers';
+                                        const matchedRows = sortedAccountDetails.filter(
+                                          (r: any) =>
+                                            (r.customerName || '').trim().toLowerCase() === rowCust.trim().toLowerCase()
+                                        );
+                                        handlePreviewLedgerStatement(
+                                          matchedRows.length > 0 ? matchedRows : [row],
+                                          rowCust
+                                        );
+                                      }}
+                                      sx={{
+                                        backgroundColor: '#0B4DB7',
+                                        color: '#FFFFFF',
+                                        borderRadius: '4px',
+                                        width: '24px',
+                                        height: '22px',
+                                        p: 0,
+                                        '&:hover': { backgroundColor: '#083B8D' },
+                                      }}
+                                    >
+                                      <VisibilityRoundedIcon sx={{ fontSize: 14 }} />
+                                    </IconButton>
+                                  </Tooltip>
+
+                                  <Tooltip title="Download Statement PDF" arrow>
+                                    <IconButton
+                                      size="small"
+                                      onClick={() => {
+                                        const rowCust = row.customerName || 'All Customers';
+                                        const matchedRows = sortedAccountDetails.filter(
+                                          (r: any) =>
+                                            (r.customerName || '').trim().toLowerCase() === rowCust.trim().toLowerCase()
+                                        );
+                                        handleDownloadLedgerPdf(
+                                          matchedRows.length > 0 ? matchedRows : [row],
+                                          rowCust
+                                        );
+                                      }}
+                                      sx={{
+                                        backgroundColor: '#0F766E',
+                                        color: '#FFFFFF',
+                                        borderRadius: '4px',
+                                        width: '24px',
+                                        height: '22px',
+                                        p: 0,
+                                        '&:hover': { backgroundColor: '#115E59' },
+                                      }}
+                                    >
+                                      <DownloadRoundedIcon sx={{ fontSize: 14 }} />
+                                    </IconButton>
+                                  </Tooltip>
+                                </>
+                              )}
+
+                              <Tooltip title="Delete Record" arrow>
+                                <IconButton
+                                  size="small"
+                                  onClick={() => handleDeleteAccountEntry(rowId)}
+                                  sx={{
+                                    color: '#64748B',
+                                    backgroundColor: '#F8FAFC',
+                                    border: '1px solid #E2E8F0',
+                                    borderRadius: '6px',
+                                    p: 0.7,
+                                    transition: 'all 0.15s ease',
+                                    '&:hover': {
+                                      color: '#DC2626',
+                                      backgroundColor: '#FEF2F2',
+                                      borderColor: '#FECACA',
+                                    },
+                                  }}
+                                >
+                                  <DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} />
+                                </IconButton>
+                              </Tooltip>
+                            </Box>
                           </TableCell>
                         </TableRow>
                       );
@@ -4392,6 +4693,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                   sx={{
                     display: 'flex',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     gap: 1.2,
                     width: { xs: '100%', sm: 'auto' },
                   }}
@@ -4419,6 +4721,30 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                     }}
                   >
                     Share on WhatsApp
+                  </Button>
+                  <Button
+                    variant="contained"
+                    disableElevation
+                    onClick={handleDownloadParticularsListPdf}
+                    startIcon={<DownloadRoundedIcon sx={{ fontSize: '18px !important', color: '#0F172A' }} />}
+                    sx={{
+                      flex: { xs: 1, sm: 'none' },
+                      minWidth: 0,
+                      backgroundColor: '#FFFFFF',
+                      color: '#0F172A',
+                      fontSize: { xs: '12px', sm: '13px' },
+                      fontWeight: 700,
+                      textTransform: 'none',
+                      px: { xs: 1.2, sm: 2 },
+                      py: 0.6,
+                      borderRadius: '6px',
+                      whiteSpace: 'nowrap',
+                      '&:hover': {
+                        backgroundColor: '#F8FAFC',
+                      },
+                    }}
+                  >
+                    Download
                   </Button>
                   <Button
                     variant="contained"
@@ -4483,7 +4809,7 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                       NET TOTAL
                     </TableCell>
                   )}
-                  <TableCell align="center" sx={{ py: 1.4, px: 1.5, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', width: '150px' }}>
+                  <TableCell align="center" sx={{ py: 1.4, px: 1.5, fontSize: '11.5px', fontWeight: 700, color: '#1E293B', letterSpacing: '0.04em', borderBottom: '1px solid #E2E8F0', width: '178px' }}>
                     ACTION
                   </TableCell>
                 </TableRow>
@@ -4616,6 +4942,24 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                                 }}
                               >
                                 <PrintOutlinedIcon sx={{ fontSize: 14 }} />
+                              </IconButton>
+                            </Tooltip>
+
+                            <Tooltip title="Download Bill PDF" arrow>
+                              <IconButton
+                                size="small"
+                                onClick={() => handleDownloadBillPdf(row)}
+                                sx={{
+                                  backgroundColor: '#0F766E',
+                                  color: '#FFFFFF',
+                                  borderRadius: '4px',
+                                  width: '24px',
+                                  height: '22px',
+                                  p: 0,
+                                  '&:hover': { backgroundColor: '#115E59' },
+                                }}
+                              >
+                                <DownloadRoundedIcon sx={{ fontSize: 14 }} />
                               </IconButton>
                             </Tooltip>
 
@@ -4915,91 +5259,177 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
                 </Select>
               </Box>
 
-              {/* 5. Transferred To + [+ Manage / Add] Button */}
-              <Box
-                sx={{
-                  display: 'flex',
-                  flexDirection: { xs: 'column', sm: 'row' },
-                  alignItems: { xs: 'flex-start', sm: 'center' },
-                  gap: { xs: 1, sm: 3.5 },
-                }}
-              >
-                <Typography
+              {/* 5. Conditional Payment Destination / Cheque Details */}
+              {(creditPaymentType === 'Bank Transfer' || creditPaymentType === 'NEFT / RTGS') && (
+                <Box
                   sx={{
-                    fontSize: '14px',
-                    fontWeight: 600,
-                    color: '#0F172A',
-                    minWidth: '150px',
-                    textAlign: { sm: 'right' },
+                    display: 'flex',
+                    flexDirection: { xs: 'column', sm: 'row' },
+                    alignItems: { xs: 'flex-start', sm: 'center' },
+                    gap: { xs: 1, sm: 3.5 },
                   }}
                 >
-                  Transferred To
-                </Typography>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' }}>
-                  <Select
-                    fullWidth
-                    size="small"
-                    value={creditTransferredTo}
-                    onChange={(e) => setCreditTransferredTo(e.target.value)}
-                    displayEmpty
+                  <Typography
                     sx={{
-                      height: '42px',
-                      backgroundColor: '#FFFFFF',
-                      borderRadius: '6px',
-                      fontSize: '13.5px',
+                      fontSize: '14px',
                       fontWeight: 600,
-                      color: creditTransferredTo ? '#0F172A' : '#94A3B8',
-                      '& .MuiOutlinedInput-notchedOutline': {
-                        borderColor: '#CBD5E1',
-                      },
-                      '&:hover .MuiOutlinedInput-notchedOutline': {
-                        borderColor: '#94A3B8',
-                      },
-                      '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-                        borderColor: '#0B4DB7',
-                        borderWidth: '1.5px',
-                      },
+                      color: '#0F172A',
+                      minWidth: '150px',
+                      textAlign: { sm: 'right' },
                     }}
                   >
-                    {savedAccounts.length === 0 ? (
-                      <MenuItem value="" disabled sx={{ fontSize: '13.5px' }}>
-                        <em>No Accounts Saved - Click Manage to Add</em>
-                      </MenuItem>
-                    ) : (
-                      savedAccounts.map((acc) => (
-                        <MenuItem key={acc} value={acc} sx={{ fontSize: '13.5px', fontWeight: 600 }}>
-                          {acc}
+                    Transferred To
+                  </Typography>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, width: '100%' }}>
+                    <Select
+                      fullWidth
+                      size="small"
+                      value={creditTransferredTo}
+                      onChange={(e) => setCreditTransferredTo(e.target.value)}
+                      displayEmpty
+                      sx={{
+                        height: '42px',
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: '6px',
+                        fontSize: '13.5px',
+                        fontWeight: 600,
+                        color: creditTransferredTo ? '#0F172A' : '#94A3B8',
+                        '& .MuiOutlinedInput-notchedOutline': {
+                          borderColor: '#CBD5E1',
+                        },
+                        '&:hover .MuiOutlinedInput-notchedOutline': {
+                          borderColor: '#94A3B8',
+                        },
+                        '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+                          borderColor: '#0B4DB7',
+                          borderWidth: '1.5px',
+                        },
+                      }}
+                    >
+                      {savedAccounts.length === 0 ? (
+                        <MenuItem value="" disabled sx={{ fontSize: '13.5px' }}>
+                          <em>No Accounts Saved - Click Manage to Add</em>
                         </MenuItem>
-                      ))
-                    )}
-                  </Select>
+                      ) : (
+                        savedAccounts.map((acc) => (
+                          <MenuItem key={acc} value={acc} sx={{ fontSize: '13.5px', fontWeight: 600 }}>
+                            {acc}
+                          </MenuItem>
+                        ))
+                      )}
+                    </Select>
 
-                  <Button
-                    variant="contained"
-                    disableElevation
-                    onClick={() => setManageAccountsModalOpen(true)}
-                    startIcon={<AddRoundedIcon sx={{ fontSize: 18 }} />}
+                    <Button
+                      variant="contained"
+                      disableElevation
+                      onClick={() => setManageAccountsModalOpen(true)}
+                      startIcon={<AddRoundedIcon sx={{ fontSize: 18 }} />}
+                      sx={{
+                        backgroundColor: '#0B4DB7',
+                        color: '#FFFFFF',
+                        height: '42px',
+                        px: 2.2,
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        textTransform: 'none',
+                        whiteSpace: 'nowrap',
+                        borderRadius: '6px',
+                        flexShrink: 0,
+                        boxShadow: 'none',
+                        '&:hover': {
+                          backgroundColor: '#083B8D',
+                        },
+                      }}
+                    >
+                      Manage / Add
+                    </Button>
+                  </Box>
+                </Box>
+              )}
+
+              {creditPaymentType === 'Cheque' && (
+                <>
+                  <Box
                     sx={{
-                      backgroundColor: '#0B4DB7',
-                      color: '#FFFFFF',
-                      height: '42px',
-                      px: 2.2,
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      textTransform: 'none',
-                      whiteSpace: 'nowrap',
-                      borderRadius: '6px',
-                      flexShrink: 0,
-                      boxShadow: 'none',
-                      '&:hover': {
-                        backgroundColor: '#083B8D',
-                      },
+                      display: 'flex',
+                      flexDirection: { xs: 'column', sm: 'row' },
+                      alignItems: { xs: 'flex-start', sm: 'center' },
+                      gap: { xs: 1, sm: 3.5 },
                     }}
                   >
-                    Manage / Add
-                  </Button>
-                </Box>
-              </Box>
+                    <Typography
+                      sx={{
+                        fontSize: '14px',
+                        fontWeight: 600,
+                        color: '#0F172A',
+                        minWidth: '150px',
+                        textAlign: { sm: 'right' },
+                      }}
+                    >
+                      Cheque Number
+                    </Typography>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      placeholder="Enter Cheque Number..."
+                      value={creditChequeNo}
+                      onChange={(e) => setCreditChequeNo(e.target.value)}
+                      sx={{
+                        '& .MuiOutlinedInput-root': {
+                          height: '42px',
+                          backgroundColor: '#FFFFFF',
+                          borderRadius: '6px',
+                          fontSize: '13.5px',
+                          fontWeight: 600,
+                          '& fieldset': { borderColor: '#CBD5E1' },
+                          '&:hover fieldset': { borderColor: '#94A3B8' },
+                          '&.Mui-focused fieldset': { borderColor: '#0B4DB7', borderWidth: '1.5px' },
+                        },
+                      }}
+                    />
+                  </Box>
+
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      flexDirection: { xs: 'column', sm: 'row' },
+                      alignItems: { xs: 'flex-start', sm: 'center' },
+                      gap: { xs: 1, sm: 3.5 },
+                    }}
+                  >
+                    <Typography
+                      sx={{
+                        fontSize: '14px',
+                        fontWeight: 600,
+                        color: '#0F172A',
+                        minWidth: '150px',
+                        textAlign: { sm: 'right' },
+                      }}
+                    >
+                      Bank Name
+                    </Typography>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      placeholder="Enter Bank Name..."
+                      value={creditChequeBank}
+                      onChange={(e) => setCreditChequeBank(e.target.value)}
+                      sx={{
+                        '& .MuiOutlinedInput-root': {
+                          height: '42px',
+                          backgroundColor: '#FFFFFF',
+                          borderRadius: '6px',
+                          fontSize: '13.5px',
+                          fontWeight: 600,
+                          '& fieldset': { borderColor: '#CBD5E1' },
+                          '&:hover fieldset': { borderColor: '#94A3B8' },
+                          '&.Mui-focused fieldset': { borderColor: '#0B4DB7', borderWidth: '1.5px' },
+                        },
+                      }}
+                    />
+                  </Box>
+                </>
+              )}
 
               {/* 6. Notes */}
               <Box
@@ -5511,24 +5941,37 @@ export const ParticularsPage: FC<ParticularsPageProps> = ({ currentUser, initial
         }}
       />
 
-      {/* Instant WhatsApp QR Link Dialog (auto-sends pending bill PDF right after scanning) */}
+      {/* WhatsApp & Statement Preview Modal */}
+      <WhatsAppPreviewDialog
+        open={docPreviewState.open}
+        mode={docPreviewState.mode}
+        payload={docPreviewState.payload}
+        customerName={docPreviewState.customerName}
+        sending={waSending}
+        downloading={pdfDownloading}
+        onClose={() => setDocPreviewState((prev) => ({ ...prev, open: false }))}
+        onDownload={handleDownloadPdfPayload}
+        onSend={handleSendWhatsAppFromPreview}
+      />
+
+      {/* Instant WhatsApp QR Link Dialog (auto-sends pending PDF right after scanning) */}
       <WhatsAppConnectDialog
         open={waConnectOpen}
         onClose={() => {
           setWaConnectOpen(false);
-          setPendingWaBillData(null);
+          setPendingWaPayload(null);
         }}
         onConnected={() => {
-          const billToSend = pendingWaBillData;
+          const payloadToSend = pendingWaPayload;
           setWaConnectOpen(false);
-          setPendingWaBillData(null);
-          if (billToSend) {
+          setPendingWaPayload(null);
+          if (payloadToSend) {
             setPdfToast({
               open: true,
-              message: 'WhatsApp linked! Sending bill PDF to customer...',
+              message: 'WhatsApp linked! Sending PDF to customer...',
               severity: 'info',
             });
-            void handleShareBillWhatsApp(billToSend);
+            void handleSendWhatsAppFromPreview(payloadToSend);
           }
         }}
       />
